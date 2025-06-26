@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "flask-dev": "source .venv/bin/activate export FLASK_DEBUG=1 pip install -r requirements.txt && python -m flask --app api/index run -p 5328",
+    "next-dev": "next dev",
+    "dev": "concurrently \"pnpm run next-dev\" \"pnpm run flask-dev\""
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -16,6 +18,7 @@
   "devDependencies": {
     "typescript": "^5",
     "@types/node": "^20",
+    "concurrently": "^8.0.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@tailwindcss/postcss": "^4",
