@@ -1,34 +1,30 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { SubstanceData } from "@/lib/api";
 
 interface CompoundIdentificationProps {
-  substanceData: {
-    name: string;
-    smiles?: string;
-    iupac_name?: string;
-    molecular_formula?: string;
-    molecular_weight?: number;
-    cid?: string;
-    sid?: string;
-    inchi_key?: string;
-    synonyms?: string[];
-    common_names?: string[];
-    [key: string]: any;
-  };
+  substanceData: SubstanceData;
 }
 
 export default function CompoundIdentification({ substanceData }: CompoundIdentificationProps) {
   const identifiers = [
     { label: "PubChem CID", value: substanceData.cid, link: substanceData.cid ? `https://pubchem.ncbi.nlm.nih.gov/compound/${substanceData.cid}` : null },
     { label: "PubChem SID", value: substanceData.sid, link: substanceData.sid ? `https://pubchem.ncbi.nlm.nih.gov/substance/${substanceData.sid}` : null },
-    { label: "InChI Key", value: substanceData.inchi_key },
-    { label: "SMILES", value: substanceData.smiles, monospace: true },
+    { label: "InChI Key", value: substanceData.inchi_key, monospace: true },
+    { label: "InChI", value: substanceData.inchi, monospace: true },
+    { label: "Canonical SMILES", value: substanceData.smiles, monospace: true },
+    { label: "Isomeric SMILES", value: substanceData.isomeric_smiles, monospace: true },
   ].filter(item => item.value);
 
   const molecularInfo = [
     { label: "Molecular Formula", value: substanceData.molecular_formula, monospace: true },
     { label: "Molecular Weight", value: substanceData.molecular_weight ? `${substanceData.molecular_weight} g/mol` : null },
+    { label: "Monoisotopic Mass", value: substanceData.monoisotopic_mass ? `${substanceData.monoisotopic_mass} g/mol` : null },
+    { label: "Exact Mass", value: substanceData.exact_mass ? `${substanceData.exact_mass} g/mol` : null },
+    { label: "Heavy Atom Count", value: substanceData.heavy_atom_count?.toString() },
+    { label: "Formal Charge", value: substanceData.charge?.toString() },
+    { label: "Complexity", value: substanceData.complexity?.toString() },
   ].filter(item => item.value);
 
   const names = [
@@ -97,7 +93,7 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
                   <label className="text-sm font-medium text-muted-foreground">
                     {item.label}
                   </label>
-                  <p className={`text-sm ${item.monospace ? "font-mono bg-background p-2 rounded" : ""}`}>
+                  <p className={`text-sm ${item.monospace ? "font-mono bg-muted p-2 rounded border" : ""}`}>
                     {item.value}
                   </p>
                 </div>

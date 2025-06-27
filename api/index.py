@@ -1,32 +1,89 @@
 from flask import Flask, jsonify
-from pubchempy import get_compounds
+import pubchempy as pcp
+import requests
 
 app = Flask(__name__)
 
 @app.route("/api/substance/<name>")
 def substance(name):
     try:
-        compounds = get_compounds(name, 'name')
-        if compounds and compounds[0]:
-            compound = compounds[0]
-            smiles = getattr(compound, "canonical_smiles", None)
-            iupac_name = getattr(compound, "iupac_name", None)
-            synonyms = getattr(compound, "synonyms", [])
-            resolved_name = iupac_name or (synonyms[0] if synonyms else name)
-        else:
-            smiles = None
-            iupac_name = None
-            resolved_name = name
-    except Exception:
-        smiles = None
-        iupac_name = None
-        resolved_name = name
-    return jsonify({"name": resolved_name, "smiles": smiles, "iupac_name": iupac_name})
+        # Get compounds from PubChem
+        compounds = pcp.get_compounds(name, 'name')
+        if not compounds or not compounds[0]:
+            return jsonify({"error": "Compound not found"}), 404
+        
+        compound = compounds[0]
+        
+        # Basic identifiers
+        cid = compound.cid
+        smiles = getattr(compound, "canonical_smiles", None)
+        iupac_name = getattr(compound, "iupac_name", None)
+        molecular_formula = getattr(compound, "molecular_formula", None)
+        molecular_weight = getattr(compound, "molecular_weight", None)
+        
+        # Get synonyms
+        synonyms = getattr(compound, "synonyms", [])
+        
+        # Try to get additional data from PubChem REST API
+        additional_data = {}
+        try:
+            # Get InChI Key and other properties
+            props_url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/{cid}/property/InChI,InChIKey,CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON"
+            props_response = requests.get(props_url, timeout=10)
+            if props_response.ok:
+                props_data = props_response.json()
+                if 'PropertyTable' in props_data and 'Properties' in props_data['PropertyTable']:
+                    properties = props_data['PropertyTable']['Properties'][0]
+                    additional_data['inchi'] = properties.get('InChI')
+                    additional_data['inchi_key'] = properties.get('InChIKey')
+                    additional_data['isomeric_smiles'] = properties.get('IsomericSMILES')
+                    additional_data['monoisotopic_mass'] = properties.get('MonoisotopicMass')
+                    additional_data['exact_mass'] = properties.get('ExactMass')
+                    additional_data['heavy_atom_count'] = properties.get('HeavyAtomCount')
+                    additional_data['charge'] = properties.get('Charge')
+                    additional_data['complexity'] = properties.get('Complexity')
+                    
+            # Get SID (Substance ID) if available
+            sids_url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/{cid}/sids/JSON"
+            sids_response = requests.get(sids_url, timeout=10)
+            if sids_response.ok:
+                sids_data = sids_response.json()
+                if 'InformationList' in sids_data and 'Information' in sids_data['InformationList']:
+                    sids = sids_data['InformationList']['Information'][0].get('SID', [])
+                    if sids:
+                        additional_data['sid'] = str(sids[0])  # Take the first SID
+                        
+        except Exception as e:
+            print(f"Error fetching additional data: {e}")
+        
+        # Prepare response data
+        response_data = {
+            "name": name,
+            "cid": str(cid) if cid else None,
+            "smiles": smiles,
+            "iupac_name": iupac_name,
+            "molecular_formula": molecular_formula,
+            "molecular_weight": molecular_weight,
+            "synonyms": synonyms[:20] if synonyms else [],  # Limit to first 20 synonyms
+        }
+        
+        # Add additional data
+        response_data.update(additional_data)
+        
+        # Use IUPAC name or first synonym as resolved name if available
+        resolved_name = iupac_name or (synonyms[0] if synonyms else name)
+        response_data["name"] = resolved_name
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"Error in substance endpoint: {e}")
+        return jsonify({"error": "Internal server error"}), 500
 
 @app.route("/api/smiles-to-name/<smiles>")
 def smiles_to_name(smiles):
     try:
-        compounds = get_compounds(smiles, 'smiles')
+        compounds = pcp.get_compounds(smiles, 'smiles')
         if compounds and compounds[0]:
             compound = compounds[0]
             name = getattr(compound, "iupac_name", None)
@@ -38,3 +95,6 @@ def smiles_to_name(smiles):
     except Exception:
         name = smiles
     return jsonify({"name": name})
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)

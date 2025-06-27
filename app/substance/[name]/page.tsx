@@ -6,23 +6,11 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import SubstanceError from "@/features/substance-display/components/substance-error";
 import SubstanceLoading from "@/features/substance-display/components/substance-loading";
+import { getCompleteSubstanceData, handleApiError, getErrorDisplayMessage } from "@/lib/api";
+import type { SubstanceData } from "@/lib/api";
 
 interface SinglePageProps {
   params: Promise<{ name: string }>;
-}
-
-interface SubstanceData {
-  name: string;
-  smiles?: string;
-  iupac_name?: string;
-  molecular_formula?: string;
-  molecular_weight?: number;
-  cid?: string;
-  sid?: string;
-  inchi_key?: string;
-  synonyms?: string[];
-  sdf3d?: string;
-  [key: string]: any;
 }
 
 export default async function Substance({ params }: SinglePageProps) {
@@ -48,51 +36,14 @@ export default async function Substance({ params }: SinglePageProps) {
   let substanceData: SubstanceData | null = null;
   let error: string | null = null;
 
-  // Fetch substance data
+  // Fetch complete substance data using the API service
   try {
-    // Build proper URL - handle both relative and absolute URLs
-    const baseUrl = process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : process.env.NODE_ENV === 'development'
-        ? 'http://localhost:3000'
-        : '';
-
-    const apiUrl = `${baseUrl}/api/substance/${encodeURIComponent(name)}`;
-
-    const res = await fetch(apiUrl, {
-      // Add timeout and proper headers
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      // Cache for 5 minutes in production
-      next: { revalidate: 300 }
-    });
-
-    if (!res.ok) {
-      if (res.status === 404) {
-        error = `Substance "${name}" not found. Please check the name and try again.`;
-      } else if (res.status >= 500) {
-        error = "Server error occurred. Please try again later.";
-      } else {
-        error = `Failed to fetch substance data (${res.status}).`;
-      }
-    } else {
-      substanceData = await res.json();
-
-      if (!substanceData?.iupac_name  || !substanceData?.smiles) {
-        error = "Substance is not valid.";
-        return <SubstanceError error={error} name={name} />;
-      }
-
-      // Validate the response data
-      if (!substanceData || typeof substanceData !== 'object') {
-        error = "Invalid substance data received.";
-        substanceData = null;
-      }
-    }
+    substanceData = await getCompleteSubstanceData(name);
+    console.log("Fetched substance data:", substanceData);
   } catch (e) {
-    console.error("Error fetching substance data:", e);
-    error = "Network error occurred. Please check your connection and try again.";
+    const apiError = handleApiError(e);
+    error = getErrorDisplayMessage(apiError, name);
+    console.error("Error fetching substance data:", apiError);
   }
 
   // Handle error cases
@@ -100,22 +51,10 @@ export default async function Substance({ params }: SinglePageProps) {
     return <SubstanceError error={error} name={name} />;
   }
 
-  // Handle no data case (shouldn't happen if API is working correctly)
+  // Handle no data case
   if (!substanceData) {
     return <SubstanceError error="No substance data available." name={name} />;
   }
-
-  // Get SDF structure if available
-  const sdf3dUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${substanceData.name}/SDF?record_type=3d`;
-  const res = await fetch(sdf3dUrl);
-  let sdf3d = await res.text();
-
-  if (!res.ok) {
-    console.error(`===> Failed to fetch SDF data for ${substanceData.name}:`, res.ok);
-    sdf3d = "";
-  }
-
-  substanceData.sdf3d = sdf3d;
 
   return (
     <div className="container mx-auto p-8">

@@ -40,7 +40,6 @@ export default function Sdf3dStructure({ sdfData }: { sdfData: string }) {
         modelObj.current = model;
 
         applyStyle(viewer, style);
-        console.log('3Dmol viewer initialized with SDF data', viewer);
     }, [$3Dmol, sdfData]);
 
     useEffect(() => {

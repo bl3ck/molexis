@@ -1,5 +1,7 @@
 import AnalysisResults from "@/features/analysis-results";
 import Sdf3dStructure from "@/features/sdf3d-structure";
+import { CompoundIdentification } from "./components";
+import type { SubstanceData } from "@/lib/api";
 
 export default function SubstanceDisplay({ substanceData }: { substanceData: SubstanceData }) {
   const { name: substanceName } = substanceData;
@@ -12,59 +14,7 @@ export default function SubstanceDisplay({ substanceData }: { substanceData: Sub
           </div>
         )}
         <div className="col-span-6">
-          <div className="p-6 pl-0 h-full">
-            <h2 className="text-xl font-semibold mb-4">Substance Information</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="text-sm font-medium text-muted-foreground">Name</label>
-                <p className="font-mono text-sm mt-1 break-all">{substanceData.name}</p>
-              </div>
-
-              {substanceData.smiles && (
-                <div>
-                  <label className="text-sm font-medium text-muted-foreground">SMILES</label>
-                  <p className="font-mono text-sm mt-1 break-all bg-background font-mono p-2 rounded">
-                    {substanceData.smiles}
-                  </p>
-                </div>
-              )}
-
-              {substanceData.iupac_name && (
-                <div className="md:col-span-2">
-                  <label className="text-sm font-medium text-muted-foreground">IUPAC Name</label>
-                  <p className="text-sm mt-1 break-words">{substanceData.iupac_name}</p>
-                </div>
-              )}
-
-              {substanceData.molecular_formula && (
-                <div>
-                  <label className="text-sm font-medium text-muted-foreground">Molecular Formula</label>
-                  <p className="font-mono text-sm mt-1">{substanceData.molecular_formula}</p>
-                </div>
-              )}
-
-              {substanceData.molecular_weight && (
-                <div>
-                  <label className="text-sm font-medium text-muted-foreground">Molecular Weight</label>
-                  <p className="text-sm mt-1">{substanceData.molecular_weight} g/mol</p>
-                </div>
-              )}
-
-              {substanceData.cid && (
-                <div>
-                  <label className="text-sm font-medium text-muted-foreground">PubChem CID</label>
-                  <a
-                    href={`https://pubchem.ncbi.nlm.nih.gov/compound/${substanceData.cid}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm text-primary hover:underline mt-1 block"
-                  >
-                    {substanceData.cid}
-                  </a>
-                </div>
-              )}
-            </div>
-          </div>
+          <CompoundIdentification substanceData={substanceData} />
         </div>
       </div>
 
