@@ -90,7 +90,7 @@ export default function Sdf3dStructure({ sdfData }: { sdfData: string }) {
                     <div ref={viewerRef} style={{ width: '100%', height: '350px', backgroundColor: 'transparent' }} />
                 </div>
             </div>
-            <div className="p-4 bg-background max-w-md mx-auto gap-1 flex text-center justify-center flex-wrap">
+            <div className="p-4 bg-background gap-1 flex text-center justify-center flex-wrap">
                 {ALL_STYLES.map((style) => (
                     <Badge className='text-xs cursor-pointer' onClick={() => setStyle(style.name)} key={style.name}>{style.label}</Badge>
                 ))}

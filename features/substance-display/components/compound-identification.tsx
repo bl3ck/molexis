@@ -18,7 +18,7 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
   ].filter(item => item.value);
 
   const molecularInfo = [
-    { label: "Molecular Formula", value: substanceData.molecular_formula, monospace: true },
+    { label: "Molecular Formula", value: substanceData.molecular_formula, monospace: false },
     { label: "Molecular Weight", value: substanceData.molecular_weight ? `${substanceData.molecular_weight} g/mol` : null },
     { label: "Monoisotopic Mass", value: substanceData.monoisotopic_mass ? `${substanceData.monoisotopic_mass} g/mol` : null },
     { label: "Exact Mass", value: substanceData.exact_mass ? `${substanceData.exact_mass} g/mol` : null },
@@ -35,7 +35,7 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
   const synonyms = substanceData.synonyms || substanceData.common_names || [];
 
   return (
-    <Card className="w-full">
+    <Card className="w-full h-full rounded-l-none">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <span className="text-lg font-semibold">Compound Identification</span>
@@ -54,7 +54,7 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
           </TabsList>
           
           <TabsContent value="identifiers" className="space-y-4 mt-4">
-            <div className="grid gap-4">
+            <div className="grid sm:grid-cols-2 gap-4">
               {identifiers.map((item, index) => (
                 <div key={index} className="space-y-1">
                   <label className="text-sm font-medium text-muted-foreground">
@@ -87,7 +87,7 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
           </TabsContent>
 
           <TabsContent value="molecular" className="space-y-4 mt-4">
-            <div className="grid gap-4">
+            <div className="grid sm:grid-cols-2 gap-4">
               {molecularInfo.map((item, index) => (
                 <div key={index} className="space-y-1">
                   <label className="text-sm font-medium text-muted-foreground">
@@ -132,7 +132,7 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
                 <label className="text-sm font-medium text-muted-foreground">
                   Alternative Names & Synonyms
                 </label>
-                <div className="flex flex-wrap gap-2">
+                <div className="mt-4 flex flex-wrap gap-2">
                   {synonyms.map((synonym: string, index: number) => (
                     <Badge key={index} variant="outline" className="text-xs">
                       {synonym}

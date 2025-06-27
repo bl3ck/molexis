@@ -7,7 +7,7 @@ export default function SubstanceDisplay({ substanceData }: { substanceData: Sub
   const { name: substanceName } = substanceData;
   return (
     <div className="space-y-6">
-      <div className="grid bg-card sm:grid-cols-12 rounded-2xl justify-between gap-6">
+      <div className="grid bg-card sm:grid-cols-12 rounded-2xl justify-between gap-2">
         {substanceData.sdf3d && (
           <div className="col-span-6 m-2 rounded-2xl overflow-hidden text-muted-foreground">
             <Sdf3dStructure sdfData={substanceData.sdf3d} />
