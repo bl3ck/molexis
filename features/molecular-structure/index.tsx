@@ -69,15 +69,61 @@ const useRDKit = (): UseRDKitReturn => {
   useEffect(() => {
     let isMounted = true;
     
-    // Dynamically import the RDKit module
-    // This allows for better tree-shaking and reduces bundle size
-    (RDKitModule as { default(): Promise<RDKitInstance> }).default()
-      .then((mod: RDKitInstance) => {
-        if (isMounted) setRDKit(mod);
-      })
-      .catch(() => {
-        if (isMounted) setError(true);
-      });
+    // Configure RDKit to use the correct WASM path
+    const initRDKit = async () => {
+      try {
+        // First, ensure the RDKit script is loaded
+        await new Promise<void>((resolve, reject) => {
+          // Check if initRDKitModule is already available
+          if (typeof window !== 'undefined' && typeof window.initRDKitModule === 'function') {
+            console.log('RDKit script already loaded')
+            resolve()
+            return
+          }
+          
+          // Load the RDKit script dynamically
+          const script = document.createElement('script')
+          script.src = '/RDKit_minimal.js'
+          script.onload = () => {
+            console.log('RDKit script loaded successfully')
+            resolve()
+          }
+          script.onerror = () => {
+            console.error('Failed to load RDKit script')
+            reject(new Error('Failed to load RDKit script'))
+          }
+          document.head.appendChild(script)
+        })
+        
+        // Initialize RDKit
+        if (typeof window !== 'undefined' && typeof window.initRDKitModule === 'function') {
+          console.log('Using window.initRDKitModule')
+          const mod = await window.initRDKitModule({
+            locateFile: (file: string) => {
+              console.log('RDKit locateFile called with:', file)
+              if (file.includes('wasm')) {
+                return `/RDKit_minimal.wasm`
+              }
+              return `/${file}`
+            }
+          } as any)
+          
+          if (isMounted) {
+            setRDKit(mod)
+            console.log('RDKit initialized successfully:', mod)
+          }
+        } else {
+          throw new Error('initRDKitModule not found on window object after loading script')
+        }
+      } catch (err) {
+        console.error('Failed to initialize RDKit:', err);
+        if (isMounted) {
+          setError(true);
+        }
+      }
+    };
+
+    initRDKit();
       
     return () => {
       isMounted = false;

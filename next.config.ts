@@ -1,4 +1,3 @@
-import CopyPlugin from "copy-webpack-plugin";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -14,23 +13,31 @@ const nextConfig: NextConfig = {
       },
     ]
   },
-  webpack(config, { isServer }) {
-    config.plugins.push(
-      new CopyPlugin({
-        patterns: [
+  headers: async () => {
+    return [
+      {
+        source: '/(.*)\\.wasm',
+        headers: [
           {
-            from: "node_modules/@rdkit/rdkit/dist/RDKit_minimal.wasm",
-            to: "static/chunks"
-          }
-        ]
-      })
-    );
-
+            key: 'Content-Type',
+            value: 'application/wasm',
+          },
+        ],
+      },
+    ]
+  },
+  webpack(config, { isServer }) {
     if (!isServer) {
       config.resolve.fallback = {
         fs: false
       };
     }
+
+    // Handle WASM files properly
+    config.module.rules.push({
+      test: /\.wasm$/,
+      type: 'asset/resource',
+    });
 
     return config;
   }

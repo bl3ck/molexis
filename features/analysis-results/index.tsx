@@ -26,15 +26,7 @@ interface AnalysisResultsProps {
 export default function AnalysisResults({ substanceData }: AnalysisResultsProps) {
     const { name: substanceName } = substanceData;
     return (
-        <div className="">
-            <div className="grid sm:grid-cols-2 gap-4">
-                <div className="flex items-center gap-2">
-                    <h1 className="text-2xl font-bold">{substanceName} - {substanceData.smiles}</h1>
-                    {substanceData.smiles && (
-                        <MoleculeStructure id="smiles" structure={substanceData.smiles} />
-                    )}
-                </div>
-            </div>
+        <div className="mt-12">
             <Tabs defaultValue="synthesis">
                 <TabsList>
                     <TabsTrigger value="synthesis">Synthesis & Applications</TabsTrigger>
