@@ -187,5 +187,24 @@ def smiles_to_name(smiles):
         name = smiles
     return jsonify({"name": name})
 
-if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+
+# Vercel-compatible entrypoint
+def handler(request):
+    with app.test_request_context(
+        path=request.path,
+        base_url=request.base_url,
+        method=request.method,
+        headers=request.headers,
+        query_string=request.query_string,
+        data=request.get_data()
+    ):
+        response = app.full_dispatch_request()
+        return {
+            "statusCode": response.status_code,
+            "headers": dict(response.headers),
+            "body": response.get_data(as_text=True)
+        }
+
+# if __name__ == '__main__':
+#     app.run(debug=True, port=5000)
+

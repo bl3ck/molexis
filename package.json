@@ -8,7 +8,6 @@
     "lint": "next lint",
     "format": "prettier --write .",
     "clean": "rm -rf .next && rm -rf node_modules && rm -rf .venv && rm -rf package-lock.json && rm -rf pnpm-lock.yaml && rm -rf yarn.lock",
-    "postinstall": "python -m venv .venv && source .venv/bin/activate && pip install --upgrade pip && pip install -r requirements.txt",
     "flask-dev": "source .venv/bin/activate && pip install -r requirements.txt && python -m flask --app api/index run -p 5328",
     "next-dev": "next dev",
     "dev": "concurrently \"pnpm run next-dev\" \"pnpm run flask-dev\""
