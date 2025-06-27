@@ -76,41 +76,54 @@ class SubstanceApiService {
       // Client-side: use relative URLs
       this.baseUrl = '';
     } else {
-      // Server-side: use full URL
+      // Server-side: use full URL with proper environment detection
       this.baseUrl = process.env.VERCEL_URL 
         ? `https://${process.env.VERCEL_URL}`
         : process.env.NEXTAUTH_URL 
         ? process.env.NEXTAUTH_URL
+        : process.env.NODE_ENV === 'production'
+        ? 'https://molexis.xyz'  // Fallback to your production domain
         : 'http://localhost:3000';
+      
+      console.log('SubstanceApiService baseUrl:', this.baseUrl);
     }
   }
 
   /**
-   * Fetch basic substance data from internal API
+   * Fetch basic substance data from internal API with enhanced error handling
    */
   private async fetchSubstanceData(name: string): Promise<SubstanceData> {
     const apiUrl = `${this.baseUrl}/api/substance/${encodeURIComponent(name)}`;
+    console.log(`Fetching substance data from: ${apiUrl}`);
 
     try {
-      const response = await fetch(apiUrl, {
+      const response = await this.fetchWithTimeout(apiUrl, {
         headers: {
           'Content-Type': 'application/json',
         },
         next: { revalidate: 300 } // Cache for 5 minutes
-      });
+      }, 30000); // 30 second timeout
+
+      console.log(`Response status: ${response.status}`);
 
       if (!response.ok) {
         if (response.status === 404) {
           throw new Error(`Substance "${name}" not found. Please check the name and try again.`);
         } else if (response.status >= 500) {
+          const errorText = await response.text().catch(() => 'Unknown server error');
+          console.error(`Server error (${response.status}):`, errorText);
           throw new Error("Server error occurred. Please try again later.");
         } else {
+          const errorText = await response.text().catch(() => 'Unknown error');
+          console.error(`API error (${response.status}):`, errorText);
           throw new Error(`Failed to fetch substance data (${response.status}).`);
         }
       }
 
       // Check if response has content before parsing JSON
       const responseText = await response.text();
+      console.log(`Response text length: ${responseText.length}`);
+      
       if (!responseText || responseText.trim() === '') {
         throw new Error("Empty response received from server.");
       }
@@ -118,8 +131,14 @@ class SubstanceApiService {
       let data;
       try {
         data = JSON.parse(responseText);
+        console.log(`Parsed data for ${name}:`, { 
+          name: data?.name, 
+          cid: data?.cid, 
+          hasSmiles: !!data?.smiles 
+        });
       } catch (parseError) {
         console.error("Failed to parse response as JSON:", parseError);
+        console.error("Response text:", responseText);
         throw new Error("Invalid JSON response from server.");
       }
       
@@ -130,10 +149,21 @@ class SubstanceApiService {
       return data;
       
     } catch (fetchError) {
-      // If it's a network error (API server not running), re-throw with more context
-      if (fetchError instanceof TypeError && fetchError.message.includes('fetch')) {
-        throw new Error(`Cannot connect to API server. Make sure the server is running on ${this.baseUrl}`);
+      console.error("Error in fetchSubstanceData:", fetchError);
+      
+      // Enhanced error detection and handling
+      if (fetchError instanceof Error) {
+        if (fetchError.message.includes('timeout')) {
+          throw new Error(`Request timed out. The server may be experiencing high load. Please try again.`);
+        }
+        if (fetchError.message.includes('fetch') || fetchError.message.includes('network')) {
+          throw new Error(`Network error occurred. Please check your connection and try again.`);
+        }
+        if (fetchError.message.includes('ENOTFOUND') || fetchError.message.includes('ECONNREFUSED')) {
+          throw new Error(`Cannot connect to API server. Please try again later.`);
+        }
       }
+      
       throw fetchError;
     }
   }
@@ -151,12 +181,9 @@ class SubstanceApiService {
     }
 
     try {
-      const response = await fetch(sdf3dUrl, {
+      const response = await this.fetchWithTimeout(sdf3dUrl, {
         next: { revalidate: 3600 }, // Cache for 1 hour
-        headers: {
-          'User-Agent': 'Molexis/1.0 (https://molexis.com)',
-        }
-      });
+      }, 20000); // 20 second timeout
 
       if (response.ok) {
         return await response.text();
@@ -183,12 +210,9 @@ class SubstanceApiService {
       // Fetch extended properties with error handling
       const propsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/InChI,InChIKey,CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON`;
       
-      const propsResponse = await fetch(propsUrl, {
+      const propsResponse = await this.fetchWithTimeout(propsUrl, {
         next: { revalidate: 3600 }, // Cache for 1 hour
-        headers: {
-          'User-Agent': 'Molexis/1.0 (https://molexis.com)',
-        }
-      });
+      }, 20000); // 20 second timeout
 
       if (propsResponse.ok) {
         const propsData = await propsResponse.json();
@@ -214,12 +238,9 @@ class SubstanceApiService {
       try {
         const classificationUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=Chemical%20Classification`;
         
-        const classResponse = await fetch(classificationUrl, {
+        const classResponse = await this.fetchWithTimeout(classificationUrl, {
           next: { revalidate: 86400 }, // Cache for 24 hours
-          headers: {
-            'User-Agent': 'Molexis/1.0 (https://molexis.com)',
-          }
-        });
+        }, 20000); // 20 second timeout
 
         if (classResponse.ok) {
           const classData = await classResponse.json();
@@ -409,21 +430,35 @@ class SubstanceApiService {
   }
 
   /**
-   * Main method to fetch complete substance information
+   * Main method to fetch complete substance information with comprehensive logging
    */
   async getCompleteSubstanceData(name: string): Promise<SubstanceData> {
+    console.log(`Starting getCompleteSubstanceData for: "${name}"`);
+    
     try {
       // Fetch basic substance data
+      console.log('Step 1: Fetching basic substance data...');
       const substanceData = await this.fetchSubstanceData(name);
+      console.log('Step 1 completed successfully');
       
       // Validate basic data
+      console.log('Step 2: Validating substance data...');
       this.validateSubstanceData(substanceData);
+      console.log('Step 2 completed successfully');
 
       // Fetch additional data in parallel
+      console.log('Step 3: Fetching additional data in parallel...');
       const [sdf3d, additionalProps] = await Promise.all([
-        this.fetchSdf3dData(substanceData),
-        substanceData.cid ? this.fetchAdditionalProperties(substanceData.cid) : Promise.resolve({})
+        this.fetchSdf3dData(substanceData).catch(err => {
+          console.warn('SDF3D fetch failed:', err.message);
+          return '';
+        }),
+        substanceData.cid ? this.fetchAdditionalProperties(substanceData.cid).catch(err => {
+          console.warn('Additional properties fetch failed:', err.message);
+          return {};
+        }) : Promise.resolve({})
       ]);
+      console.log('Step 3 completed successfully');
 
       // Combine all data
       const completeData: SubstanceData = {
@@ -432,10 +467,11 @@ class SubstanceApiService {
         sdf3d
       };
 
+      console.log(`Successfully completed getCompleteSubstanceData for: "${name}"`);
       return completeData;
 
     } catch (error) {
-      console.error("Error in getCompleteSubstanceData:", error);
+      console.error(`Error in getCompleteSubstanceData for "${name}":`, error);
       throw error;
     }
   }
@@ -461,6 +497,48 @@ class SubstanceApiService {
   }
 
   /**
+   * Health check method to test API connectivity
+   */
+  async healthCheck(): Promise<{ status: 'ok' | 'error'; message: string; details?: Record<string, unknown> }> {
+    try {
+      // Test internal API
+      const internalApiUrl = `${this.baseUrl}/api/substance/water`;
+      console.log(`Testing internal API: ${internalApiUrl}`);
+      
+      const response = await this.fetchWithTimeout(internalApiUrl, {}, 10000);
+      
+      if (response.ok) {
+        return { 
+          status: 'ok', 
+          message: 'API connectivity test passed',
+          details: { 
+            baseUrl: this.baseUrl,
+            responseStatus: response.status 
+          }
+        };
+      } else {
+        return { 
+          status: 'error', 
+          message: `API returned status ${response.status}`,
+          details: { 
+            baseUrl: this.baseUrl,
+            responseStatus: response.status 
+          }
+        };
+      }
+    } catch (error) {
+      return { 
+        status: 'error', 
+        message: `API connectivity test failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        details: { 
+          baseUrl: this.baseUrl,
+          error: error instanceof Error ? error.message : 'Unknown error'
+        }
+      };
+    }
+  }
+
+  /**
    * Fetch a property with retry logic and better error handling
    */
   private async fetchPropertyWithRetry(cid: string, section: string, maxRetries: number = 2): Promise<{ section: string; data: PubChemResponse } | null> {
@@ -469,12 +547,11 @@ class SubstanceApiService {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
         const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=${section}`;
-        const response = await fetch(url, {
+        console.log(`Fetching ${cleanSection} for CID ${cid}, attempt ${attempt + 1}`);
+        
+        const response = await this.fetchWithTimeout(url, {
           next: { revalidate: 3600 },
-          headers: {
-            'User-Agent': 'Molexis/1.0 (https://molexis.com)',
-          }
-        });
+        }, 20000); // 20 second timeout for PubChem
         
         // Handle different status codes appropriately
         if (response.status === 404) {
@@ -504,16 +581,25 @@ class SubstanceApiService {
         if (!response.ok) {
           // Other HTTP errors
           console.warn(`HTTP ${response.status} error fetching ${cleanSection} for CID ${cid}`);
+          if (attempt < maxRetries) {
+            const delay = Math.pow(2, attempt) * 1000;
+            await new Promise(resolve => setTimeout(resolve, delay));
+            continue;
+          }
           return null;
         }
         
         const data = await response.json();
+        console.log(`Successfully fetched ${cleanSection} for CID ${cid}`);
         return { section: cleanSection, data };
         
       } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        console.error(`Error fetching ${cleanSection} (attempt ${attempt + 1}):`, errorMessage);
+        
         if (attempt < maxRetries) {
           const delay = Math.pow(2, attempt) * 1000;
-          console.warn(`Network error fetching ${cleanSection}, retrying in ${delay}ms:`, error);
+          console.warn(`Retrying ${cleanSection} in ${delay}ms due to error: ${errorMessage}`);
           await new Promise(resolve => setTimeout(resolve, delay));
           continue;
         }
@@ -523,6 +609,34 @@ class SubstanceApiService {
     }
     
     return null;
+  }
+
+  /**
+   * Enhanced fetch with timeout and better error handling
+   */
+  private async fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs: number = 30000): Promise<Response> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Molexis/1.0 (https://molexis.com)',
+          'Accept': 'application/json',
+          ...options.headers,
+        },
+      });
+      clearTimeout(timeoutId);
+      return response;
+    } catch (error) {
+      clearTimeout(timeoutId);
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new Error(`Request timeout after ${timeoutMs}ms`);
+      }
+      throw error;
+    }
   }
 
 }
