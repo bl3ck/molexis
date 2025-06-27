@@ -94,8 +94,18 @@ class SubstanceApiService {
    * Fetch basic substance data from internal API with enhanced error handling
    */
   private async fetchSubstanceData(name: string): Promise<SubstanceData> {
+    // Check if we're running in server-side context (during SSR) to avoid circular calls
+    const isServerSide = typeof window === 'undefined';
+    
+    if (isServerSide) {
+      // For server-side rendering, call PubChem directly to avoid circular API calls
+      console.log(`[SERVER] Fetching substance data directly from PubChem for: ${name}`);
+      return this.fetchSubstanceDataFromPubChem(name);
+    }
+
+    // For client-side, use the internal API
     const apiUrl = `${this.baseUrl}/api/substance/${encodeURIComponent(name)}`;
-    console.log(`Fetching substance data from: ${apiUrl}`);
+    console.log(`[CLIENT] Fetching substance data from: ${apiUrl}`);
 
     try {
       const response = await this.fetchWithTimeout(apiUrl, {
@@ -167,6 +177,97 @@ class SubstanceApiService {
       
       throw fetchError;
     }
+  }
+
+  /**
+   * Fetch substance data directly from PubChem (for server-side rendering)
+   */
+  private async fetchSubstanceDataFromPubChem(name: string): Promise<SubstanceData> {
+    console.log(`[SERVER] Starting direct PubChem fetch for: ${name}`);
+    
+    // Try different PubChem search strategies
+    const searchStrategies = [
+      { type: 'name', value: name },
+      { type: 'synonym', value: name }
+    ];
+
+    for (const strategy of searchStrategies) {
+      try {
+        console.log(`[SERVER] Trying PubChem ${strategy.type} search for: ${strategy.value}`);
+        
+        // First, search for the compound to get CID
+        const searchUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/${strategy.type}/${encodeURIComponent(strategy.value)}/cids/JSON`;
+        const searchResponse = await this.fetchWithTimeout(searchUrl, {}, 15000);
+        
+        if (!searchResponse.ok) {
+          console.log(`[SERVER] ${strategy.type} search failed with status: ${searchResponse.status}`);
+          continue;
+        }
+
+        const searchData = await searchResponse.json();
+        const cids = searchData?.IdentifierList?.CID;
+        
+        if (!cids || cids.length === 0) {
+          console.log(`[SERVER] No CIDs found for ${strategy.type}: ${strategy.value}`);
+          continue;
+        }
+
+        const cid = cids[0].toString();
+        console.log(`[SERVER] Found CID ${cid} for ${name}`);
+
+        // Fetch detailed compound data using CID
+        const detailUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/MolecularFormula,MolecularWeight,IUPACName,InChI,InChIKey,CanonicalSMILES,IsomericSMILES/JSON`;
+        const detailResponse = await this.fetchWithTimeout(detailUrl, {}, 15000);
+        
+        if (!detailResponse.ok) {
+          console.log(`[SERVER] Detail fetch failed for CID ${cid}: ${detailResponse.status}`);
+          continue;
+        }
+
+        const detailData = await detailResponse.json();
+        const properties = detailData?.PropertyTable?.Properties?.[0];
+        
+        if (!properties) {
+          console.log(`[SERVER] No properties found for CID ${cid}`);
+          continue;
+        }
+
+        // Fetch synonyms
+        let synonyms: string[] = [];
+        try {
+          const synonymUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/synonyms/JSON`;
+          const synonymResponse = await this.fetchWithTimeout(synonymUrl, {}, 10000);
+          if (synonymResponse.ok) {
+            const synonymData = await synonymResponse.json();
+            synonyms = synonymData?.InformationList?.Information?.[0]?.Synonym || [];
+          }
+        } catch (err) {
+          console.warn(`[SERVER] Failed to fetch synonyms for CID ${cid}:`, err);
+        }
+
+        const substanceData: SubstanceData = {
+          name: name,
+          cid: cid,
+          molecular_formula: properties.MolecularFormula,
+          molecular_weight: properties.MolecularWeight,
+          iupac_name: properties.IUPACName,
+          smiles: properties.CanonicalSMILES,
+          isomeric_smiles: properties.IsomericSMILES,
+          inchi: properties.InChI,
+          inchi_key: properties.InChIKey,
+          synonyms: synonyms.slice(0, 20) // Limit to first 20 synonyms
+        };
+
+        console.log(`[SERVER] Successfully fetched substance data from PubChem for: ${name}`);
+        return substanceData;
+
+      } catch (error) {
+        console.error(`[SERVER] Error with ${strategy.type} search for ${strategy.value}:`, error);
+        continue;
+      }
+    }
+
+    throw new Error(`Substance "${name}" not found. Please check the name and try again.`);
   }
 
   /**
