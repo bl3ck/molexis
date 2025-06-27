@@ -49,9 +49,14 @@ class SubstanceApiService {
   private baseUrl: string;
 
   constructor() {
-    // Flask server runs on port 5328 as per package.json
-    this.baseUrl = process.env.FLASK_API_URL || 
-      (process.env.NODE_ENV === 'development' ? 'http://localhost:5328' : 'http://localhost:5328');
+    // Configure API base URL based on environment
+    if (process.env.NODE_ENV === 'development') {
+      // Development: Flask server runs on port 5328
+      this.baseUrl = process.env.FLASK_API_URL || 'http://localhost:5328';
+    } else {
+      // Production: Use Next.js API routes (relative URLs)
+      this.baseUrl = process.env.FLASK_API_URL || '';
+    }
   }
 
   /**
@@ -72,7 +77,6 @@ class SubstanceApiService {
         if (response.status === 404) {
           throw new Error(`Substance "${name}" not found. Please check the name and try again.`);
         } else if (response.status >= 500) {
-          console.error(`Server error while fetching substance data:\n\n\n ${await response.text()}\n\n`);
           throw new Error("Server error occurred. Please try again later.");
         } else {
           throw new Error(`Failed to fetch substance data (${response.status}).`);
@@ -89,7 +93,7 @@ class SubstanceApiService {
       try {
         data = JSON.parse(responseText);
       } catch (parseError) {
-        console.error("Failed to parse response as JSON:", responseText);
+        console.error("Failed to parse response as JSON:", parseError);
         throw new Error("Invalid JSON response from server.");
       }
       
