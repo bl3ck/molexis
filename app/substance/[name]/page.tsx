@@ -9,70 +9,41 @@ import SubstanceError from "@/features/substance-display/components/substance-er
 import SubstanceLoading from "@/features/substance-display/components/substance-loading";
 import { getCompleteSubstanceData, handleApiError, getErrorDisplayMessage } from "@/lib/api";
 import type { SubstanceData } from "@/lib/api";
+import { ClientErrorBoundary } from "@/components/error-boundary";
 
 interface SinglePageProps {
   params: Promise<{ name: string }>;
 }
 
-export default async function Substance({ params }: SinglePageProps) {
-  // Validate and decode parameters
-  let name: string;
-  try {
-    const resolvedParams = await params;
-    if (!resolvedParams.name) {
-      notFound();
-    }
-    name = decodeURIComponent(resolvedParams.name);
-    console.log("Substance page for:", name);
-  } catch (error) {
-    console.error("Error resolving params:", error);
-    notFound();
-  }
+// Ensure this is a server component
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
 
-  // Validate name parameter
-  if (!name || name.trim().length === 0) {
-    notFound();
-  }
-
-  // Handle favicon requests - redirect to avoid API calls
-  if (name === 'favicon.ico') {
-    notFound();
-  }
-
+async function SubstancePageContent({ name }: { name: string }) {
   let substanceData: SubstanceData | null = null;
   let error: string | null = null;
 
-  // Fetch complete substance data using the API service
   try {
-    console.log(`[Substance Page] Starting data fetch for: ${name}`);
+    console.log(`[SERVER] Substance page loading for: ${name}`);
     substanceData = await getCompleteSubstanceData(name);
-    console.log(`[Substance Page] Successfully fetched data for: ${name}`, {
-      hasData: !!substanceData,
-      hasName: !!substanceData?.name,
-      hasCid: !!substanceData?.cid,
-      hasSmiles: !!substanceData?.smiles,
-      hasSdf3d: !!substanceData?.sdf3d
-    });
+    console.log(`[SERVER] Data loaded successfully for: ${name}`);
   } catch (e) {
-    console.error(`[Substance Page] Error fetching data for: ${name}`, e);
+    console.error(`[SERVER] Error loading data for: ${name}`, e);
     const apiError = handleApiError(e);
     error = getErrorDisplayMessage(apiError, name);
-    console.error("Error fetching substance data:", apiError);
   }
 
-  // Handle error cases
   if (error) {
-    console.log(`[Substance Page] Showing error for: ${name}`, error);
+    console.log(`[SERVER] Returning error component for: ${name}`);
     return <SubstanceError error={error} name={name} />;
   }
 
-  // Handle no data case
   if (!substanceData) {
-    console.log(`[Substance Page] No data available for: ${name}`);
+    console.log(`[SERVER] No data available for: ${name}`);
     return <SubstanceError error="No substance data available." name={name} />;
   }
 
-  console.log(`[Substance Page] Rendering substance display for: ${name}`);
+  console.log(`[SERVER] Rendering substance display for: ${name}`);
   return (
     <div className="">
       {/* Header with navigation */}
@@ -91,10 +62,46 @@ export default async function Substance({ params }: SinglePageProps) {
 
       {/* Main content with suspense boundary */}
       <Suspense fallback={<SubstanceLoading />}>
-        <SubstanceDisplay substanceData={substanceData} />
+        <ClientErrorBoundary fallback={
+          <div className="p-4 border border-red-300 bg-red-50 rounded-lg">
+            <h3 className="text-red-800 font-bold">Component Rendering Error</h3>
+            <p className="text-red-600">The substance data loaded successfully, but there was an error displaying it.</p>
+            <p className="text-sm text-red-500 mt-2">Check the browser console for more details.</p>
+          </div>
+        }>
+          <SubstanceDisplay substanceData={substanceData} />
+        </ClientErrorBoundary>
       </Suspense>
     </div>
   );
+}
+
+export default async function Substance({ params }: SinglePageProps) {
+  // Validate and decode parameters
+  let name: string;
+  try {
+    const resolvedParams = await params;
+    if (!resolvedParams.name) {
+      notFound();
+    }
+    name = decodeURIComponent(resolvedParams.name);
+    console.log("[SERVER] Substance page accessed for:", name);
+  } catch (error) {
+    console.error("[SERVER] Error resolving params:", error);
+    notFound();
+  }
+
+  // Validate name parameter
+  if (!name || name.trim().length === 0) {
+    notFound();
+  }
+
+  // Handle favicon requests - redirect to avoid API calls
+  if (name === 'favicon.ico') {
+    notFound();
+  }
+
+  return <SubstancePageContent name={name} />;
 }
 
 // Generate metadata for better SEO
