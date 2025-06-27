@@ -47,9 +47,11 @@ export default function Footer() {
                         required
                         className="w-60 min-w-0 shrink"
                     />
-                    <Button type="submit" color="cyan" className="ml-4 flex-none">
-                        <span className="hidden lg:inline">Join our newsletter</span>
-                        <span className="lg:hidden">Join newsletter</span>
+                    <Button asChild  color="cyan" className="ml-4 flex-none">
+                        <Link href="mailto:eugenbleck@gmail.com">
+                            <span className="hidden lg:inline">Join our newsletter</span>
+                            <span className="lg:hidden">Join newsletter</span>
+                        </Link>
                     </Button>
                 </form>
                 <p className="mt-6 text-sm opacity-50 md:mt-0">
