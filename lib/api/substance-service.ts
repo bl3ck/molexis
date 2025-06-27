@@ -75,6 +75,7 @@ class SubstanceApiService {
     if (typeof window !== 'undefined') {
       // Client-side: use relative URLs
       this.baseUrl = '';
+      console.log('SubstanceApiService client-side baseUrl: (relative)');
     } else {
       // Server-side: use full URL with proper environment detection
       this.baseUrl = process.env.VERCEL_URL 
@@ -85,7 +86,7 @@ class SubstanceApiService {
         ? 'https://molexis.xyz'  // Fallback to your production domain
         : 'http://localhost:3000';
       
-      console.log('SubstanceApiService baseUrl:', this.baseUrl);
+      console.log('SubstanceApiService server-side baseUrl:', this.baseUrl);
     }
   }
 
@@ -433,32 +434,33 @@ class SubstanceApiService {
    * Main method to fetch complete substance information with comprehensive logging
    */
   async getCompleteSubstanceData(name: string): Promise<SubstanceData> {
-    console.log(`Starting getCompleteSubstanceData for: "${name}"`);
+    const isClientSide = typeof window !== 'undefined';
+    console.log(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Starting getCompleteSubstanceData for: "${name}"`);
     
     try {
       // Fetch basic substance data
-      console.log('Step 1: Fetching basic substance data...');
+      console.log(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Step 1: Fetching basic substance data...`);
       const substanceData = await this.fetchSubstanceData(name);
-      console.log('Step 1 completed successfully');
+      console.log(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Step 1 completed successfully`);
       
       // Validate basic data
-      console.log('Step 2: Validating substance data...');
+      console.log(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Step 2: Validating substance data...`);
       this.validateSubstanceData(substanceData);
-      console.log('Step 2 completed successfully');
+      console.log(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Step 2 completed successfully`);
 
       // Fetch additional data in parallel
-      console.log('Step 3: Fetching additional data in parallel...');
+      console.log(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Step 3: Fetching additional data in parallel...`);
       const [sdf3d, additionalProps] = await Promise.all([
         this.fetchSdf3dData(substanceData).catch(err => {
-          console.warn('SDF3D fetch failed:', err.message);
+          console.warn(`[${isClientSide ? 'CLIENT' : 'SERVER'}] SDF3D fetch failed:`, err.message);
           return '';
         }),
         substanceData.cid ? this.fetchAdditionalProperties(substanceData.cid).catch(err => {
-          console.warn('Additional properties fetch failed:', err.message);
+          console.warn(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Additional properties fetch failed:`, err.message);
           return {};
         }) : Promise.resolve({})
       ]);
-      console.log('Step 3 completed successfully');
+      console.log(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Step 3 completed successfully`);
 
       // Combine all data
       const completeData: SubstanceData = {
@@ -467,11 +469,11 @@ class SubstanceApiService {
         sdf3d
       };
 
-      console.log(`Successfully completed getCompleteSubstanceData for: "${name}"`);
+      console.log(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Successfully completed getCompleteSubstanceData for: "${name}"`);
       return completeData;
 
     } catch (error) {
-      console.error(`Error in getCompleteSubstanceData for "${name}":`, error);
+      console.error(`[${isClientSide ? 'CLIENT' : 'SERVER'}] Error in getCompleteSubstanceData for "${name}":`, error);
       throw error;
     }
   }

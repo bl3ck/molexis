@@ -44,8 +44,17 @@ export default async function Substance({ params }: SinglePageProps) {
 
   // Fetch complete substance data using the API service
   try {
+    console.log(`[Substance Page] Starting data fetch for: ${name}`);
     substanceData = await getCompleteSubstanceData(name);
+    console.log(`[Substance Page] Successfully fetched data for: ${name}`, {
+      hasData: !!substanceData,
+      hasName: !!substanceData?.name,
+      hasCid: !!substanceData?.cid,
+      hasSmiles: !!substanceData?.smiles,
+      hasSdf3d: !!substanceData?.sdf3d
+    });
   } catch (e) {
+    console.error(`[Substance Page] Error fetching data for: ${name}`, e);
     const apiError = handleApiError(e);
     error = getErrorDisplayMessage(apiError, name);
     console.error("Error fetching substance data:", apiError);
@@ -53,14 +62,17 @@ export default async function Substance({ params }: SinglePageProps) {
 
   // Handle error cases
   if (error) {
+    console.log(`[Substance Page] Showing error for: ${name}`, error);
     return <SubstanceError error={error} name={name} />;
   }
 
   // Handle no data case
   if (!substanceData) {
+    console.log(`[Substance Page] No data available for: ${name}`);
     return <SubstanceError error="No substance data available." name={name} />;
   }
 
+  console.log(`[Substance Page] Rendering substance display for: ${name}`);
   return (
     <div className="">
       {/* Header with navigation */}
