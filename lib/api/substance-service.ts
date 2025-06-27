@@ -26,6 +26,16 @@ export interface SubstanceData {
     value: string;
   }>;
   
+  // Experimental properties
+  experimental_properties?: {
+    [key: string]: Array<{
+      name: string;
+      value: string;
+      description?: string;
+      reference?: string;
+    }>;
+  };
+  
   [key: string]: any;
 }
 
@@ -143,6 +153,9 @@ class SubstanceApiService {
         }
       }
 
+      // Fetch experimental properties from PubChem sections
+      await this.fetchExperimentalProperties(cid, additionalData);
+
       // Fetch classification data
       const classificationUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=Chemical%20Classification`;
       
@@ -161,6 +174,124 @@ class SubstanceApiService {
     }
 
     return additionalData;
+  }
+
+  /**
+   * Fetch experimental physical and chemical properties
+   */
+  private async fetchExperimentalProperties(cid: string, additionalData: Partial<SubstanceData>): Promise<void> {
+    try {
+      // Fetch physical and chemical properties from PubChem sections
+      const sectionsToFetch = [
+        'Physical%20Description',
+        'Melting%20Point',
+        'Boiling%20Point', 
+        'Density',
+        'Solubility',
+        'Refractive%20Index',
+        'Vapor%20Pressure',
+        'Flash%20Point',
+        'LogP',
+        'Henry%27s%20Law%20Constant',
+        'Atmospheric%20OH%20Rate%20Constant'
+      ];
+
+      const propertyPromises = sectionsToFetch.map(async (section) => {
+        try {
+          const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=${section}`;
+          const response = await fetch(url, {
+            next: { revalidate: 3600 }
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            return { section: section.replace(/%20/g, ' ').replace(/%27/g, "'"), data };
+          }
+        } catch (error) {
+          console.warn(`Failed to fetch ${section}:`, error);
+        }
+        return null;
+      });
+
+      const results = await Promise.all(propertyPromises);
+      const experimentalProperties: any = {};
+
+      results.forEach(result => {
+        if (result?.data?.Record?.Section) {
+          const extractedData = this.extractPropertyData(result.data, result.section);
+          if (extractedData) {
+            experimentalProperties[result.section] = extractedData;
+          }
+        }
+      });
+
+      additionalData.experimental_properties = experimentalProperties;
+
+    } catch (error) {
+      console.error(`Error fetching experimental properties for CID ${cid}:`, error);
+    }
+  }
+
+  /**
+   * Extract property data from PubChem section response
+   */
+  private extractPropertyData(data: any, sectionName: string): any {
+    try {
+      if (!data?.Record?.Section) return null;
+
+      const findSection = (sections: any[], targetHeading: string): any => {
+        for (const section of sections) {
+          if (section.TOCHeading === targetHeading) {
+            return section;
+          }
+          if (section.Section) {
+            const found = findSection(section.Section, targetHeading);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+
+      const targetSection = findSection(data.Record.Section, sectionName);
+      
+      if (targetSection?.Information) {
+        return targetSection.Information.map((info: any) => ({
+          name: info.Name || sectionName,
+          value: this.extractValue(info.Value),
+          description: info.Description || null,
+          reference: info.ReferenceNumber || null
+        }));
+      }
+
+    } catch (error) {
+      console.error(`Error extracting ${sectionName} data:`, error);
+    }
+    return null;
+  }
+
+  /**
+   * Extract value from PubChem property value object
+   */
+  private extractValue(value: any): string {
+    if (!value) return '';
+    
+    if (value.StringWithMarkup) {
+      return value.StringWithMarkup.map((item: any) => item.String).join(' ');
+    }
+    
+    if (value.Number) {
+      return value.Number.toString() + (value.Unit ? ` ${value.Unit}` : '');
+    }
+    
+    if (typeof value === 'string') {
+      return value;
+    }
+    
+    if (Array.isArray(value)) {
+      return value.map(v => this.extractValue(v)).join(', ');
+    }
+    
+    return JSON.stringify(value);
   }
 
   /**

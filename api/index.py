@@ -4,6 +4,92 @@ import requests
 
 app = Flask(__name__)
 
+def extract_property_value(value):
+    """Extract value from PubChem property value object"""
+    if not value:
+        return ''
+    
+    if isinstance(value, dict):
+        if 'StringWithMarkup' in value:
+            return ' '.join([item.get('String', '') for item in value['StringWithMarkup']])
+        elif 'Number' in value:
+            unit = value.get('Unit', '')
+            return f"{value['Number']}{' ' + unit if unit else ''}"
+    
+    if isinstance(value, str):
+        return value
+    
+    if isinstance(value, list):
+        return ', '.join([extract_property_value(v) for v in value])
+    
+    return str(value)
+
+def find_section(sections, target_heading):
+    """Recursively find a section by heading"""
+    for section in sections:
+        if section.get('TOCHeading') == target_heading:
+            return section
+        if 'Section' in section:
+            found = find_section(section['Section'], target_heading)
+            if found:
+                return found
+    return None
+
+def fetch_experimental_properties(cid):
+    """Fetch experimental properties from PubChem sections"""
+    try:
+        sections_to_fetch = [
+            'Physical Description',
+            'Melting Point',
+            'Boiling Point', 
+            'Density',
+            'Solubility',
+            'Refractive Index',
+            'Vapor Pressure',
+            'Flash Point',
+            'LogP',
+            'Henry\'s Law Constant',
+            'Atmospheric OH Rate Constant'
+        ]
+
+        experimental_props = {}
+
+        for section_name in sections_to_fetch:
+            try:
+                encoded_section = section_name.replace(' ', '%20').replace('\'', '%27')
+                url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON/?heading={encoded_section}"
+                
+                response = requests.get(url, timeout=10)
+                if response.ok:
+                    data = response.json()
+                    if data.get('Record', {}).get('Section'):
+                        target_section = find_section(data['Record']['Section'], section_name)
+                        
+                        if target_section and 'Information' in target_section:
+                            properties = []
+                            for info in target_section['Information']:
+                                prop_data = {
+                                    'name': info.get('Name', section_name),
+                                    'value': extract_property_value(info.get('Value')),
+                                    'description': info.get('Description'),
+                                    'reference': info.get('ReferenceNumber')
+                                }
+                                if prop_data['value']:  # Only add if there's a value
+                                    properties.append(prop_data)
+                            
+                            if properties:
+                                experimental_props[section_name] = properties
+                                
+            except Exception as e:
+                print(f"Failed to fetch {section_name}: {e}")
+                continue
+
+        return experimental_props if experimental_props else None
+
+    except Exception as e:
+        print(f"Error fetching experimental properties for CID {cid}: {e}")
+        return None
+
 @app.route("/api/substance/<name>")
 def substance(name):
     try:
@@ -52,6 +138,11 @@ def substance(name):
                     sids = sids_data['InformationList']['Information'][0].get('SID', [])
                     if sids:
                         additional_data['sid'] = str(sids[0])  # Take the first SID
+
+            # Fetch experimental properties
+            experimental_props = fetch_experimental_properties(cid)
+            if experimental_props:
+                additional_data['experimental_properties'] = experimental_props
                         
         except Exception as e:
             print(f"Error fetching additional data: {e}")

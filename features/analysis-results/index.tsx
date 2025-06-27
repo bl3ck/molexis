@@ -16,13 +16,8 @@ import {
 } from "@/components/ui/tabs"
 import MoleculeStructure from "../molecular-structure"
 import Sdf3dStructure from "../sdf3d-structure"
-
-type SubstanceData = {
-    name?: string;
-    smiles?: string;
-    sdf3d?: string;
-    // Add other properties as needed
-};
+import { PhysicalProperties } from "./components"
+import type { SubstanceData } from "@/lib/api";
 
 interface AnalysisResultsProps {
     substanceData: SubstanceData;
@@ -43,6 +38,7 @@ export default function AnalysisResults({ substanceData }: AnalysisResultsProps)
             <Tabs defaultValue="summary">
                 <TabsList>
                     <TabsTrigger value="summary">Summary</TabsTrigger>
+                    <TabsTrigger value="properties">Properties</TabsTrigger>
                     <TabsTrigger value="safety">Safety</TabsTrigger>
                     <TabsTrigger value="similarity">Similarity</TabsTrigger>
                     <TabsTrigger value="marketplaces">Marketplaces</TabsTrigger>
@@ -52,16 +48,54 @@ export default function AnalysisResults({ substanceData }: AnalysisResultsProps)
                         <CardHeader>
                             <CardTitle>Summary</CardTitle>
                             <CardDescription>
-                                Make changes to your account here. Click save when you&apos;re
-                                done.
+                                Overview of compound identification and key characteristics.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="grid gap-6">
-
+                            {/* Summary content can be added here */}
                         </CardContent>
-                        <CardFooter>
-                            <Button>Save changes</Button>
-                        </CardFooter>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="properties">
+                    <PhysicalProperties substanceData={substanceData} />
+                </TabsContent>
+                <TabsContent value="safety">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Safety Information</CardTitle>
+                            <CardDescription>
+                                Safety data and hazard information.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid gap-6">
+                            {/* Safety content to be implemented */}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="similarity">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Chemical Similarity</CardTitle>
+                            <CardDescription>
+                                Similar compounds and structural relationships.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid gap-6">
+                            {/* Similarity content to be implemented */}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="marketplaces">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Commercial Sources</CardTitle>
+                            <CardDescription>
+                                Supplier and vendor information.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="grid gap-6">
+                            {/* Marketplace content to be implemented */}
+                        </CardContent>
                     </Card>
                 </TabsContent>
             </Tabs>

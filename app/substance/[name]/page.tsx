@@ -57,7 +57,7 @@ export default async function Substance({ params }: SinglePageProps) {
   }
 
   return (
-    <div className="container mx-auto p-8">
+    <div className="">
       {/* Header with navigation */}
       <div className="mb-6">
         <Link href="/">
