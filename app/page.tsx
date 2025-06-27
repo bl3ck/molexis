@@ -1,13 +1,13 @@
-import SubstanceSearch from "@/features/substance-search";
+import About from "@/components/sections/about";
+import Features from "@/components/sections/features";
+import Hero from "@/components/sections/hero";
 
 export default function Home() {
   return (
-    <>
-      <div className="container mx-auto p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-        <h1>Molexis</h1>
-        <p>Instant Chemical Insights—No Lab Required</p>
-        <SubstanceSearch />
-      </div>
-    </>
+    <div className="">
+      <Hero />
+      <About />
+      <Features />
+    </div>
   );
 }
