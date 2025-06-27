@@ -1,6 +1,7 @@
 import SubstanceDisplay from "@/features/substance-display";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import CSVExportButton from "@/components/csv-export-button";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -60,12 +61,15 @@ export default async function Substance({ params }: SinglePageProps) {
     <div className="">
       {/* Header with navigation */}
       <div className="mb-6">
-        <Link href="/">
-          <Button variant="ghost" className="mb-4">
-            <ArrowLeft className="size-4 mr-2" />
-            Back to Search
-          </Button>
-        </Link>
+        <div className="flex items-center justify-between mb-4">
+          <Link href="/">
+            <Button variant="ghost">
+              <ArrowLeft className="size-4 mr-2" />
+              Back to Search
+            </Button>
+          </Link>
+          <CSVExportButton substanceData={substanceData} />
+        </div>
         <h1 className="text-3xl font-bold">{substanceData.name}</h1>
       </div>
 

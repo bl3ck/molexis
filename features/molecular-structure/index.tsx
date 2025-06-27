@@ -52,15 +52,9 @@ export interface MoleculeStructureProps {
   drawingDelay?: number;
 }
 
-// Default props with proper typing
-const defaultProps: Required<Pick<MoleculeStructureProps, 'subStructure' | 'className' | 'width' | 'height' | 'svgMode' | 'extraDetails'>> = {
-  subStructure: "",
-  className: "",
-  width: 250,
-  height: 200,
-  svgMode: false,
-  extraDetails: {},
-};
+// Default molecule details
+const DEFAULT_WIDTH = 250;
+const DEFAULT_HEIGHT = 200;
 
 const useRDKit = (): UseRDKitReturn => {
   const [RDKit, setRDKit] = useState<RDKitInstance | null>(null);
@@ -133,19 +127,17 @@ const useRDKit = (): UseRDKitReturn => {
   return { RDKit, error };
 };
 
-const MoleculeStructure: React.FC<MoleculeStructureProps> = (props) => {
-  const {
-    id,
-    className,
-    svgMode,
-    width,
-    height,
-    structure,
-    subStructure,
-    extraDetails,
-    drawingDelay,
-  } = { ...defaultProps, ...props };
-
+const MoleculeStructure: React.FC<MoleculeStructureProps> = ({
+  id,
+  className = "",
+  svgMode = false,
+  width = DEFAULT_WIDTH,
+  height = DEFAULT_HEIGHT,
+  structure,
+  subStructure = "",
+  extraDetails = {},
+  drawingDelay,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [svg, setSvg] = useState<string>("");
   const { RDKit, error } = useRDKit();
@@ -267,21 +259,31 @@ const MoleculeStructure: React.FC<MoleculeStructureProps> = (props) => {
     return (
       <div
         title={structure}
-        className={`molecule-structure-svg ${className}`}
-        style={{ width, height }}
+        className={`molecule-structure-svg ${className} max-w-full h-auto`}
+        style={{ 
+          width: '100%', 
+          maxWidth: width, 
+          aspectRatio: `${width}/${height}` 
+        }}
         dangerouslySetInnerHTML={{ __html: svg }}
       />
     );
   }
 
   return (
-    <div className={`molecule-canvas-container ${className}`}>
+    <div className={`molecule-canvas-container ${className} max-w-full h-auto`}>
       <canvas
         ref={canvasRef}
         title={structure}
         id={id}
         width={width}
         height={height}
+        style={{ 
+          width: '100%', 
+          maxWidth: width, 
+          height: 'auto',
+          aspectRatio: `${width}/${height}`
+        }}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import MoleculeStructure from "@/features/molecular-structure";
 import type { SubstanceData } from "@/lib/api";
 
 interface CompoundIdentificationProps {
@@ -46,11 +47,12 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="identifiers" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="identifiers">Identifiers</TabsTrigger>
             <TabsTrigger value="molecular">Molecular</TabsTrigger>
             <TabsTrigger value="names">Names</TabsTrigger>
             <TabsTrigger value="synonyms">Synonyms</TabsTrigger>
+            <TabsTrigger value="structure">Structure</TabsTrigger>
           </TabsList>
           
           <TabsContent value="identifiers" className="space-y-4 mt-4">
@@ -143,6 +145,33 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
             ) : (
               <p className="text-sm text-muted-foreground italic">
                 No synonyms available
+              </p>
+            )}
+          </TabsContent>
+
+          <TabsContent value="structure" className="space-y-4 mt-4">
+            {substanceData.smiles ? (
+              <div className="space-y-4">
+                <label className="text-sm font-medium text-muted-foreground">
+                  Molecular Structure
+                </label>
+                <div className="flex justify-center p-4 bg-background rounded-lg border">
+                  <MoleculeStructure 
+                    id="compound-identification-structure" 
+                    structure={substanceData.smiles}
+                    width={300}
+                    height={250}
+                  />
+                </div>
+                <div className="text-center">
+                  <p className="text-xs text-muted-foreground font-mono bg-muted p-2 rounded">
+                    SMILES: {substanceData.smiles}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground italic">
+                No structure data available
               </p>
             )}
           </TabsContent>
