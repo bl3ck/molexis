@@ -40,7 +40,6 @@ export default async function Substance({ params }: SinglePageProps) {
   // Fetch complete substance data using the API service
   try {
     substanceData = await getCompleteSubstanceData(name);
-    console.log("Fetched substance data:", substanceData);
   } catch (e) {
     const apiError = handleApiError(e);
     error = getErrorDisplayMessage(apiError, name);

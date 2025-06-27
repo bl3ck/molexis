@@ -5,10 +5,11 @@ import type { SubstanceData } from "@/lib/api";
  */
 export function exportSubstanceToCSV(substanceData: SubstanceData): void {
   // Create a copy of the data excluding sdf3d
-  const { sdf3d, ...dataToExport } = substanceData;
+  const dataToExport = { ...substanceData };
+  delete dataToExport.sdf3d;
   
   // Flatten the data for CSV export
-  const flattenedData: Record<string, any> = {};
+  const flattenedData: Record<string, unknown> = {};
   
   Object.entries(dataToExport).forEach(([key, value]) => {
     if (Array.isArray(value)) {

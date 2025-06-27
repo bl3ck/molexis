@@ -33,7 +33,9 @@ export default function CompoundIdentification({ substanceData }: CompoundIdenti
     { label: "IUPAC Name", value: substanceData.iupac_name },
   ].filter(item => item.value);
 
-  const synonyms = substanceData.synonyms || substanceData.common_names || [];
+  const synonyms = Array.isArray(substanceData.synonyms) 
+    ? substanceData.synonyms 
+    : [];
 
   return (
     <Card className="w-full h-full rounded-l-none">

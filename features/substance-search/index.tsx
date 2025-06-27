@@ -8,7 +8,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useSubstanceContext } from "@/context/substance-context";
 import { Badge } from "@/components/ui/badge";
 import { useRouter } from "next/navigation";
-import { Compound } from "pubchem";
+import { getCompleteSubstanceData } from "@/lib/api";
 
 type SearchMode = 'smiles' | 'name' | 'cid';
 
@@ -74,22 +74,22 @@ export default function SubstanceSearch() {
         }
     };
 
-    // Get compound data from name using PubChem
+    // Get compound data from name using our API service
     const getCompoundFromName = async (name: string) => {
         try {
-            const compound = await Compound.fromName(name);
-            return compound;
+            const substanceData = await getCompleteSubstanceData(name);
+            return substanceData;
         } catch (error) {
             console.error('Error getting compound from name:', error);
             return null;
         }
     };
 
-    // Get compound data from CID using PubChem
+    // Get compound data from CID using our API service
     const getCompoundFromCID = async (cid: string) => {
         try {
-            const compound = await Compound.fromCID(parseInt(cid));
-            return compound;
+            const substanceData = await getCompleteSubstanceData(cid);
+            return substanceData;
         } catch (error) {
             console.error('Error getting compound from CID:', error);
             return null;
@@ -123,13 +123,8 @@ export default function SubstanceSearch() {
                 case 'cid':
                     const compoundFromCID = await getCompoundFromCID(searchTerm);
                     if (compoundFromCID) {
-                        // Extract relevant data from compound object
-                        substanceData = { 
-                            cid: searchTerm, 
-                            name: compoundFromCID.iupacName || `CID ${searchTerm}`,
-                            compound: compoundFromCID
-                        };
-                        result = substanceData.name;
+                        substanceData = compoundFromCID;
+                        result = compoundFromCID.name || `CID ${searchTerm}`;
                     }
                     break;
                     
@@ -137,11 +132,8 @@ export default function SubstanceSearch() {
                 default:
                     const compoundFromName = await getCompoundFromName(searchTerm);
                     if (compoundFromName) {
-                        substanceData = { 
-                            name: searchTerm,
-                            compound: compoundFromName
-                        };
-                        result = searchTerm;
+                        substanceData = compoundFromName;
+                        result = compoundFromName.name || searchTerm;
                     }
                     break;
             }

@@ -1,4 +1,4 @@
-import { BarChart3, Search, Target, Zap } from "lucide-react";
+import { Search, Zap } from "lucide-react";
 
 export default function Features() {
     return (
@@ -35,7 +35,8 @@ export default function Features() {
                         </div>
                     </div>
                 </div>
-                <div className="mt-12 grid md:grid-cols-2 gap-[5px] rounded-2xl overflow-hidden hidden">
+                <div className="mt-12 hidden">
+                    <div className="grid md:grid-cols-2 gap-[5px] rounded-2xl overflow-hidden">
                     <div className="bg-card p-8">
                         <Search className="h-6 w-6" />
                         <h3>Explore Molecules</h3>
@@ -55,6 +56,7 @@ export default function Features() {
                             <li>• Fingerprint analysis</li>
                             <li>• Export as CSV or JSON</li>
                         </ul>
+                    </div>
                     </div>
                 </div>
             </div>

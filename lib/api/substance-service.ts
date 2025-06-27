@@ -36,7 +36,7 @@ export interface SubstanceData {
     }>;
   };
   
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 export interface ApiError {
@@ -214,7 +214,14 @@ class SubstanceApiService {
       });
 
       const results = await Promise.all(propertyPromises);
-      const experimentalProperties: any = {};
+      const experimentalProperties: {
+        [key: string]: Array<{
+          name: string;
+          value: string;
+          description?: string;
+          reference?: string;
+        }>;
+      } = {};
 
       results.forEach(result => {
         if (result?.data?.Record?.Section) {
@@ -235,10 +242,12 @@ class SubstanceApiService {
   /**
    * Extract property data from PubChem section response
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private extractPropertyData(data: any, sectionName: string): any {
     try {
       if (!data?.Record?.Section) return null;
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const findSection = (sections: any[], targetHeading: string): any => {
         for (const section of sections) {
           if (section.TOCHeading === targetHeading) {
@@ -255,6 +264,7 @@ class SubstanceApiService {
       const targetSection = findSection(data.Record.Section, sectionName);
       
       if (targetSection?.Information) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         return targetSection.Information.map((info: any) => ({
           name: info.Name || sectionName,
           value: this.extractValue(info.Value),
@@ -272,10 +282,12 @@ class SubstanceApiService {
   /**
    * Extract value from PubChem property value object
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private extractValue(value: any): string {
     if (!value) return '';
     
     if (value.StringWithMarkup) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return value.StringWithMarkup.map((item: any) => item.String).join(' ');
     }
     
@@ -297,15 +309,18 @@ class SubstanceApiService {
   /**
    * Extract classification data from PubChem response
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private extractClassificationData(classData: any): any {
     try {
       if (classData?.Record?.Section) {
         const sections = classData.Record.Section;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const classificationSection = sections.find((section: any) => 
           section.TOCHeading === "Chemical Classification"
         );
         
         if (classificationSection?.Information) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
           return classificationSection.Information.map((info: any) => ({
             name: info.Name,
             value: info.Value?.StringWithMarkup?.[0]?.String || info.Value
