@@ -1,6 +1,28 @@
 // API service layer for substance-related data fetching
 import { cache } from 'react';
 
+// PubChem API response types
+interface PubChemSection {
+  TOCHeading?: string;
+  Section?: PubChemSection[];
+  Information?: Array<{
+    Name?: string;
+    Value?: {
+      StringWithMarkup?: Array<{ String: string }>;
+      Number?: number;
+      Unit?: string;
+    } | string;
+    Description?: string;
+    ReferenceNumber?: string;
+  }>;
+}
+
+interface PubChemResponse {
+  Record?: {
+    Section?: PubChemSection[];
+  };
+}
+
 export interface SubstanceData {
   name: string;
   smiles?: string;
@@ -49,13 +71,17 @@ class SubstanceApiService {
   private baseUrl: string;
 
   constructor() {
-    // Configure API base URL based on environment
-    if (process.env.NODE_ENV === 'development') {
-      // Development: Flask server runs on port 5328
-      this.baseUrl = process.env.FLASK_API_URL || 'http://localhost:5328';
+    // Determine base URL based on environment
+    if (typeof window !== 'undefined') {
+      // Client-side: use relative URLs
+      this.baseUrl = '';
     } else {
-      // Production: Use Next.js API routes (relative URLs)
-      this.baseUrl = process.env.FLASK_API_URL || '';
+      // Server-side: use full URL
+      this.baseUrl = process.env.VERCEL_URL 
+        ? `https://${process.env.VERCEL_URL}`
+        : process.env.NEXTAUTH_URL 
+        ? process.env.NEXTAUTH_URL
+        : 'http://localhost:3000';
     }
   }
 
@@ -113,7 +139,7 @@ class SubstanceApiService {
   }
 
   /**
-   * Fetch 3D SDF structure data
+   * Fetch 3D SDF structure data with better error handling
    */
   private async fetchSdf3dData(substanceData: SubstanceData): Promise<string> {
     let sdf3dUrl: string;
@@ -126,15 +152,21 @@ class SubstanceApiService {
 
     try {
       const response = await fetch(sdf3dUrl, {
-        next: { revalidate: 3600 } // Cache for 1 hour
+        next: { revalidate: 3600 }, // Cache for 1 hour
+        headers: {
+          'User-Agent': 'Molexis/1.0 (https://molexis.com)',
+        }
       });
 
-      if (!response.ok) {
-        console.warn(`Failed to fetch SDF data for ${substanceData.name}: ${response.status}`);
-        return "";
+      if (response.ok) {
+        return await response.text();
+      } else if (response.status === 404) {
+        console.debug(`3D structure not available for ${substanceData.name}`);
+      } else {
+        console.warn(`Failed to fetch SDF data for ${substanceData.name}: HTTP ${response.status}`);
       }
-
-      return await response.text();
+      
+      return "";
     } catch (error) {
       console.error(`Error fetching SDF data for ${substanceData.name}:`, error);
       return "";
@@ -148,11 +180,14 @@ class SubstanceApiService {
     const additionalData: Partial<SubstanceData> = {};
 
     try {
-      // Fetch extended properties
+      // Fetch extended properties with error handling
       const propsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/InChI,InChIKey,CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON`;
       
       const propsResponse = await fetch(propsUrl, {
-        next: { revalidate: 3600 } // Cache for 1 hour
+        next: { revalidate: 3600 }, // Cache for 1 hour
+        headers: {
+          'User-Agent': 'Molexis/1.0 (https://molexis.com)',
+        }
       });
 
       if (propsResponse.ok) {
@@ -168,22 +203,37 @@ class SubstanceApiService {
           additionalData.charge = props.Charge;
           additionalData.complexity = props.Complexity;
         }
+      } else {
+        console.warn(`Failed to fetch additional properties for CID ${cid}: HTTP ${propsResponse.status}`);
       }
 
       // Fetch experimental properties from PubChem sections
       await this.fetchExperimentalProperties(cid, additionalData);
 
-      // Fetch classification data
-      const classificationUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=Chemical%20Classification`;
-      
-      const classResponse = await fetch(classificationUrl, {
-        next: { revalidate: 86400 } // Cache for 24 hours
-      });
+      // Fetch classification data with error handling
+      try {
+        const classificationUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=Chemical%20Classification`;
+        
+        const classResponse = await fetch(classificationUrl, {
+          next: { revalidate: 86400 }, // Cache for 24 hours
+          headers: {
+            'User-Agent': 'Molexis/1.0 (https://molexis.com)',
+          }
+        });
 
-      if (classResponse.ok) {
-        const classData = await classResponse.json();
-        // Extract classification information if available
-        additionalData.classification = this.extractClassificationData(classData);
+        if (classResponse.ok) {
+          const classData = await classResponse.json();
+          const classificationData = this.extractClassificationData(classData);
+          if (classificationData && classificationData.length > 0) {
+            additionalData.classification = classificationData;
+          }
+        } else if (classResponse.status === 404) {
+          console.debug(`Chemical classification not available for CID ${cid}`);
+        } else {
+          console.warn(`Failed to fetch classification for CID ${cid}: HTTP ${classResponse.status}`);
+        }
+      } catch (classError) {
+        console.warn(`Error fetching classification for CID ${cid}:`, classError);
       }
 
     } catch (error) {
@@ -194,7 +244,7 @@ class SubstanceApiService {
   }
 
   /**
-   * Fetch experimental physical and chemical properties
+   * Fetch experimental physical and chemical properties with robust error handling
    */
   private async fetchExperimentalProperties(cid: string, additionalData: Partial<SubstanceData>): Promise<void> {
     try {
@@ -214,20 +264,7 @@ class SubstanceApiService {
       ];
 
       const propertyPromises = sectionsToFetch.map(async (section) => {
-        try {
-          const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=${section}`;
-          const response = await fetch(url, {
-            next: { revalidate: 3600 }
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            return { section: section.replace(/%20/g, ' ').replace(/%27/g, "'"), data };
-          }
-        } catch (error) {
-          console.warn(`Failed to fetch ${section}:`, error);
-        }
-        return null;
+        return this.fetchPropertyWithRetry(cid, section);
       });
 
       const results = await Promise.all(propertyPromises);
@@ -240,32 +277,39 @@ class SubstanceApiService {
         }>;
       } = {};
 
-      results.forEach(result => {
+      results.forEach((result: { section: string; data: PubChemResponse } | null) => {
         if (result?.data?.Record?.Section) {
           const extractedData = this.extractPropertyData(result.data, result.section);
-          if (extractedData) {
+          if (extractedData && extractedData.length > 0) {
             experimentalProperties[result.section] = extractedData;
           }
         }
       });
 
-      additionalData.experimental_properties = experimentalProperties;
+      // Only add experimental properties if we have some data
+      if (Object.keys(experimentalProperties).length > 0) {
+        additionalData.experimental_properties = experimentalProperties;
+      }
 
     } catch (error) {
       console.error(`Error fetching experimental properties for CID ${cid}:`, error);
+      // Don't throw - experimental properties are optional
     }
   }
 
   /**
    * Extract property data from PubChem section response
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private extractPropertyData(data: any, sectionName: string): any {
+  private extractPropertyData(data: PubChemResponse, sectionName: string): Array<{
+    name: string;
+    value: string;
+    description?: string;
+    reference?: string;
+  }> | null {
     try {
       if (!data?.Record?.Section) return null;
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const findSection = (sections: any[], targetHeading: string): any => {
+      const findSection = (sections: PubChemSection[], targetHeading: string): PubChemSection | null => {
         for (const section of sections) {
           if (section.TOCHeading === targetHeading) {
             return section;
@@ -281,12 +325,11 @@ class SubstanceApiService {
       const targetSection = findSection(data.Record.Section, sectionName);
       
       if (targetSection?.Information) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        return targetSection.Information.map((info: any) => ({
+        return targetSection.Information.map((info) => ({
           name: info.Name || sectionName,
           value: this.extractValue(info.Value),
-          description: info.Description || null,
-          reference: info.ReferenceNumber || null
+          description: info.Description || undefined,
+          reference: info.ReferenceNumber || undefined
         }));
       }
 
@@ -299,17 +342,17 @@ class SubstanceApiService {
   /**
    * Extract value from PubChem property value object
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private extractValue(value: any): string {
+  private extractValue(value: string | { StringWithMarkup?: Array<{ String: string }>; Number?: number; Unit?: string; } | undefined): string {
     if (!value) return '';
     
-    if (value.StringWithMarkup) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return value.StringWithMarkup.map((item: any) => item.String).join(' ');
-    }
-    
-    if (value.Number) {
-      return value.Number.toString() + (value.Unit ? ` ${value.Unit}` : '');
+    if (typeof value === 'object' && value !== null) {
+      if ('StringWithMarkup' in value && value.StringWithMarkup) {
+        return value.StringWithMarkup.map((item: { String: string }) => item.String).join(' ');
+      }
+      
+      if ('Number' in value && value.Number !== undefined) {
+        return value.Number.toString() + (value.Unit ? ` ${value.Unit}` : '');
+      }
     }
     
     if (typeof value === 'string') {
@@ -326,21 +369,20 @@ class SubstanceApiService {
   /**
    * Extract classification data from PubChem response
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private extractClassificationData(classData: any): any {
+  private extractClassificationData(classData: PubChemResponse): Array<{ name: string; value: string }> | null {
     try {
       if (classData?.Record?.Section) {
         const sections = classData.Record.Section;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const classificationSection = sections.find((section: any) => 
+        const classificationSection = sections.find((section: PubChemSection) => 
           section.TOCHeading === "Chemical Classification"
         );
         
         if (classificationSection?.Information) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          return classificationSection.Information.map((info: any) => ({
-            name: info.Name,
-            value: info.Value?.StringWithMarkup?.[0]?.String || info.Value
+          return classificationSection.Information.map((info) => ({
+            name: info.Name || '',
+            value: typeof info.Value === 'object' && info.Value !== null && 'StringWithMarkup' in info.Value && info.Value.StringWithMarkup
+              ? info.Value.StringWithMarkup[0]?.String || ''
+              : typeof info.Value === 'string' ? info.Value : ''
           }));
         }
       }
@@ -417,6 +459,72 @@ class SubstanceApiService {
 
     return await response.json();
   }
+
+  /**
+   * Fetch a property with retry logic and better error handling
+   */
+  private async fetchPropertyWithRetry(cid: string, section: string, maxRetries: number = 2): Promise<{ section: string; data: PubChemResponse } | null> {
+    const cleanSection = section.replace(/%20/g, ' ').replace(/%27/g, "'");
+    
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=${section}`;
+        const response = await fetch(url, {
+          next: { revalidate: 3600 },
+          headers: {
+            'User-Agent': 'Molexis/1.0 (https://molexis.com)',
+          }
+        });
+        
+        // Handle different status codes appropriately
+        if (response.status === 404) {
+          // Property doesn't exist for this compound - not an error
+          console.debug(`Property ${cleanSection} not available for CID ${cid}`);
+          return null;
+        }
+        
+        if (response.status === 503) {
+          // Service unavailable - retry with exponential backoff
+          if (attempt < maxRetries) {
+            const delay = Math.pow(2, attempt) * 1000; // 1s, 2s, 4s
+            console.warn(`PubChem service unavailable for ${cleanSection}, retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries + 1})`);
+            await new Promise(resolve => setTimeout(resolve, delay));
+            continue;
+          }
+          console.warn(`PubChem service unavailable for ${cleanSection} after ${maxRetries + 1} attempts`);
+          return null;
+        }
+        
+        if (response.status === 400) {
+          // Bad request - likely malformed query, don't retry
+          console.warn(`Invalid request for property ${cleanSection} (CID: ${cid})`);
+          return null;
+        }
+        
+        if (!response.ok) {
+          // Other HTTP errors
+          console.warn(`HTTP ${response.status} error fetching ${cleanSection} for CID ${cid}`);
+          return null;
+        }
+        
+        const data = await response.json();
+        return { section: cleanSection, data };
+        
+      } catch (error) {
+        if (attempt < maxRetries) {
+          const delay = Math.pow(2, attempt) * 1000;
+          console.warn(`Network error fetching ${cleanSection}, retrying in ${delay}ms:`, error);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          continue;
+        }
+        console.error(`Failed to fetch ${cleanSection} after ${maxRetries + 1} attempts:`, error);
+        return null;
+      }
+    }
+    
+    return null;
+  }
+
 }
 
 // Create cached versions of the service methods for better performance

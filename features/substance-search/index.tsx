@@ -28,6 +28,7 @@ export default function SubstanceSearch() {
     };
 
     const exampleCompounds: CompoundExample[] = [
+        { name: "Water", smiles: "water", description: "Water (H2O)" },
         { name: "Ethanol", smiles: "CCO", description: "Ethanol (ethyl alcohol)" },
         { name: "Cubane", smiles: "C1CCCCC1", description: "Cubane" },
         { name: "Glucose", smiles: "C(C1C(C(C(C(O1)O)O)O)O)O", description: "Glucose (dextrose)" },
@@ -59,43 +60,8 @@ export default function SubstanceSearch() {
         return 'name';
     }, []);
 
-    // Get name from SMILES using backend API
-    const getNameFromSmiles = async (smiles: string): Promise<string | null> => {
-        try {
-            const response = await fetch(`/api/smiles-to-name/${encodeURIComponent(smiles)}`);
-            if (!response.ok) throw new Error('API request failed');
-            const data = await response.json();
-            return data?.name || null;
-        } catch (error) {
-            console.error('Error getting name from SMILES:', error);
-            return null;
-        }
-    };
-
-    // Get compound data from name using our API service
-    const getCompoundFromName = async (name: string) => {
-        try {
-            const substanceData = await getCompleteSubstanceData(name);
-            return substanceData;
-        } catch (error) {
-            console.error('Error getting compound from name:', error);
-            return null;
-        }
-    };
-
-    // Get compound data from CID using our API service
-    const getCompoundFromCID = async (cid: string) => {
-        try {
-            const substanceData = await getCompleteSubstanceData(cid);
-            return substanceData;
-        } catch (error) {
-            console.error('Error getting compound from CID:', error);
-            return null;
-        }
-    };
-
     // Main search handler
-    const handleSearch = async (searchQuery?: string) => {
+    const handleSearch = useCallback(async (searchQuery?: string) => {
         const searchTerm = searchQuery || query.trim();
         if (!searchTerm) return;
 
@@ -111,27 +77,25 @@ export default function SubstanceSearch() {
 
             switch (inputType) {
                 case 'smiles':
-                    const name = await getNameFromSmiles(searchTerm);
-                    if (name) {
-                        substanceData = { smiles: searchTerm, name };
-                        result = name;
+                    // For SMILES, get complete data directly to avoid double API calls
+                    substanceData = await getCompleteSubstanceData(searchTerm);
+                    if (substanceData) {
+                        result = substanceData.name || substanceData.iupac_name || searchTerm;
                     }
                     break;
                     
                 case 'cid':
-                    const compoundFromCID = await getCompoundFromCID(searchTerm);
-                    if (compoundFromCID) {
-                        substanceData = compoundFromCID;
-                        result = compoundFromCID.name || `CID ${searchTerm}`;
+                    substanceData = await getCompleteSubstanceData(searchTerm);
+                    if (substanceData) {
+                        result = substanceData.name || `CID ${searchTerm}`;
                     }
                     break;
                     
                 case 'name':
                 default:
-                    const compoundFromName = await getCompoundFromName(searchTerm);
-                    if (compoundFromName) {
-                        substanceData = compoundFromName;
-                        result = compoundFromName.name || searchTerm;
+                    substanceData = await getCompleteSubstanceData(searchTerm);
+                    if (substanceData) {
+                        result = substanceData.name || searchTerm;
                     }
                     break;
             }
@@ -152,7 +116,7 @@ export default function SubstanceSearch() {
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [query, updateSubstance, router, detectInputType]);
 
     // Update detected mode when query changes, but don't auto-search
     useEffect(() => {
@@ -171,11 +135,11 @@ export default function SubstanceSearch() {
         setError(null);
     };
 
-    const handleExampleClick = (compound: CompoundExample) => {
+    const handleExampleClick = useCallback((compound: CompoundExample) => {
+        if (isLoading) return; // Prevent multiple clicks while loading
         setQuery(compound.smiles);
-        // Immediately search when clicking an example
         handleSearch(compound.smiles);
-    };
+    }, [isLoading, handleSearch]);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === "Enter" && query.trim()) {
@@ -245,9 +209,13 @@ export default function SubstanceSearch() {
                         <Badge
                             key={compound.smiles}
                             variant="secondary"
-                            className="cursor-pointer hover:bg-primary hover:text-primary-foreground transition-colors px-3 py-1"
-                            onClick={() => handleExampleClick(compound)}
-                            title={compound.description}
+                            className={`cursor-pointer transition-colors px-3 py-1 ${
+                                isLoading 
+                                    ? 'opacity-50 cursor-not-allowed' 
+                                    : 'hover:bg-primary hover:text-primary-foreground'
+                            }`}
+                            onClick={() => !isLoading && handleExampleClick(compound)}
+                            title={isLoading ? 'Loading...' : compound.description}
                         >
                             {compound.name}
                         </Badge>

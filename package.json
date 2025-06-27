@@ -5,12 +5,10 @@
   "scripts": {
     "build": "next build",
     "start": "next start",
+    "dev": "next dev",
     "lint": "next lint",
     "format": "prettier --write .",
-    "clean": "rm -rf .next && rm -rf node_modules && rm -rf .venv && rm -rf package-lock.json && rm -rf pnpm-lock.yaml && rm -rf yarn.lock",
-    "flask-dev": "source .venv/bin/activate && pip install -r requirements.txt && python -m flask --app api/index run -p 5328",
-    "next-dev": "next dev",
-    "dev": "concurrently \"pnpm run next-dev\" \"pnpm run flask-dev\""
+    "clean": "rm -rf .next && rm -rf node_modules && rm -rf .venv && rm -rf package-lock.json && rm -rf pnpm-lock.yaml && rm -rf yarn.lock"
   },
   "dependencies": {
     "3dmol": "^2.5.0",
@@ -35,7 +33,6 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "concurrently": "^8.0.1",
     "eslint": "^9",
     "eslint-config-next": "15.3.4",
     "tailwindcss": "^4",

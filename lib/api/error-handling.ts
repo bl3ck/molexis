@@ -40,11 +40,18 @@ export function getErrorDisplayMessage(error: ApiError, substanceName?: string):
         ? `Substance "${substanceName}" not found. Please check the name and try again.`
         : 'Substance not found. Please check the name and try again.';
     case 'server_error':
-      return 'Server error occurred. Please try again later.';
+      return 'The external database is temporarily unavailable. Please try again in a few minutes.';
     case 'validation_error':
       return 'The substance data is incomplete or invalid.';
     case 'network_error':
     default:
+      // More specific error message for common network issues
+      if (error.message.includes('503') || error.message.includes('Service unavailable')) {
+        return 'The chemical database is temporarily overloaded. Please try again in a few minutes.';
+      }
+      if (error.message.includes('Cannot connect to API')) {
+        return 'Unable to connect to the chemical database. Please check your internet connection and try again.';
+      }
       return 'Network error occurred. Please check your connection and try again.';
   }
 }

@@ -23,9 +23,9 @@ function detectInputType(inputString: string): 'cid' | 'smiles' | 'name' {
 }
 
 /**
- * Fetch compound data from PubChem
+ * Fetch compound data from PubChem with retry logic
  */
-async function fetchCompoundData(query: string, inputType: string) {
+async function fetchCompoundData(query: string, inputType: string, maxRetries: number = 2) {
   const baseUrl = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound';
   let url: string;
   
@@ -40,35 +40,64 @@ async function fetchCompoundData(query: string, inputType: string) {
       url = `${baseUrl}/name/${encodeURIComponent(query)}/JSON`;
   }
   
-  const response = await fetch(url, {
-    headers: {
-      'User-Agent': 'Molexis/1.0 (https://molexis.com)',
-    },
-  });
-  
-  if (!response.ok) {
-    if (response.status === 404) {
-      throw new Error('Compound not found');
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': 'Molexis/1.0 (https://molexis.com)',
+        },
+      });
+      
+      if (response.ok) {
+        return await response.json();
+      }
+      
+      if (response.status === 404) {
+        throw new Error('Compound not found');
+      }
+      
+      if (response.status === 503 && attempt < maxRetries) {
+        // Service unavailable - retry with exponential backoff
+        const delay = Math.pow(2, attempt) * 1000;
+        console.warn(`PubChem service unavailable, retrying in ${delay}ms (attempt ${attempt + 1}/${maxRetries + 1})`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        continue;
+      }
+      
+      throw new Error(`PubChem API error: ${response.status}`);
+      
+    } catch (error) {
+      if (attempt < maxRetries && error instanceof Error && error.message.includes('fetch')) {
+        const delay = Math.pow(2, attempt) * 1000;
+        console.warn(`Network error, retrying in ${delay}ms:`, error.message);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        continue;
+      }
+      throw error;
     }
-    throw new Error(`PubChem API error: ${response.status}`);
   }
-  
-  return response.json();
 }
 
 /**
- * Fetch additional properties from PubChem
+ * Fetch additional properties from PubChem with error handling
  */
 async function fetchAdditionalProperties(cid: string) {
   const propsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/InChI,InChIKey,CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON`;
   
   try {
-    const response = await fetch(propsUrl);
+    const response = await fetch(propsUrl, {
+      headers: {
+        'User-Agent': 'Molexis/1.0 (https://molexis.com)',
+      }
+    });
+    
     if (response.ok) {
       const data = await response.json();
       if (data?.PropertyTable?.Properties?.[0]) {
         return data.PropertyTable.Properties[0];
       }
+    } else {
+      console.warn(`Failed to fetch additional properties for CID ${cid}: HTTP ${response.status}`);
     }
   } catch (error) {
     console.error('Error fetching additional properties:', error);
@@ -78,17 +107,24 @@ async function fetchAdditionalProperties(cid: string) {
 }
 
 /**
- * Fetch experimental properties from PubChem
+ * Fetch experimental properties from PubChem with error handling
  */
 async function fetchExperimentalProperties(cid: string) {
   const sectionsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON`;
   
   try {
-    const response = await fetch(sectionsUrl);
+    const response = await fetch(sectionsUrl, {
+      headers: {
+        'User-Agent': 'Molexis/1.0 (https://molexis.com)',
+      }
+    });
+    
     if (response.ok) {
       await response.json();
       // Extract experimental properties (simplified)
       return {};
+    } else {
+      console.warn(`Failed to fetch experimental properties for CID ${cid}: HTTP ${response.status}`);
     }
   } catch (error) {
     console.error('Error fetching experimental properties:', error);
