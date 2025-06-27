@@ -4,7 +4,6 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search, X, Loader2 } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
-import { useDebounce } from "@/hooks/useDebounce";
 import { useSubstanceContext } from "@/context/substance-context";
 import { Badge } from "@/components/ui/badge";
 import { useRouter } from "next/navigation";
@@ -20,7 +19,6 @@ interface CompoundExample {
 
 export default function SubstanceSearch() {
     const [query, setQuery] = useState("");
-    const debouncedQuery = useDebounce(query, 800); // Increased debounce for better UX
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [detectedMode, setDetectedMode] = useState<SearchMode | null>(null);
@@ -156,15 +154,16 @@ export default function SubstanceSearch() {
         }
     };
 
-    // Auto-search on debounced query change
+    // Update detected mode when query changes, but don't auto-search
     useEffect(() => {
-        if (debouncedQuery && debouncedQuery.length >= 2) {
-            handleSearch(debouncedQuery);
+        if (query.trim()) {
+            const inputType = detectInputType(query.trim());
+            setDetectedMode(inputType);
         } else {
             setDetectedMode(null);
             setError(null);
         }
-    }, [debouncedQuery]);
+    }, [query, detectInputType]);
 
     const handleClearSearch = () => {
         setQuery("");
@@ -193,7 +192,7 @@ export default function SubstanceSearch() {
             <div className="relative">
                 <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-muted-foreground size-5" />
                 <Input
-                    placeholder="Enter SMILES (CCO) or name (ethanol)"
+                    placeholder="Enter SMILES (CCO) or name (ethanol) and press Enter"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={handleKeyDown}

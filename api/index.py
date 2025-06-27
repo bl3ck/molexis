@@ -1,8 +1,65 @@
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
+from werkzeug.exceptions import NotFound
 import pubchempy as pcp
 import requests
+import ssl
+import urllib.request
+
+# Configure SSL context to handle certificate verification
+ssl_context = ssl.create_default_context()
+ssl_context.check_hostname = False
+ssl_context.verify_mode = ssl.CERT_NONE
+
+# Set the default SSL context for urllib
+ssl._create_default_https_context = ssl._create_unverified_context
 
 app = Flask(__name__)
+
+# Handle favicon requests to prevent 404 errors
+@app.route('/favicon.ico')
+@app.route('/api/favicon.ico')
+@app.route('/api/substance/favicon.ico')
+def favicon():
+    """Return a 204 No Content response for favicon requests"""
+    return '', 204
+
+def detect_input_type(input_string):
+    """Detect if input is SMILES, CID, or compound name"""
+    # Check if it's a CID (all digits)
+    if input_string.isdigit():
+        return 'cid'
+    
+    # More sophisticated SMILES detection
+    # SMILES strings typically contain specific patterns and characters
+    smiles_indicators = [
+        '=', '#',  # Double and triple bonds
+        '(', ')', '[', ']',  # Branching and atom specifications
+        '@',  # Stereochemistry
+        '+', '-',  # Charges (when not at start/end)
+        '\\', '/'  # Stereochemistry bonds
+    ]
+    
+    # Count SMILES-specific characters
+    smiles_char_count = sum(1 for char in input_string if char in smiles_indicators)
+    
+    # If it has multiple SMILES indicators, likely a SMILES string
+    if smiles_char_count >= 2:
+        return 'smiles'
+    
+    # Additional SMILES patterns
+    # Check for organic chemistry patterns like C=C, C#C, etc.
+    if any(pattern in input_string for pattern in ['=C', 'C=', '#C', 'C#', '=O', 'O=', '=N', 'N=']):
+        return 'smiles'
+    
+    # Check for ring indicators (numbers in SMILES)
+    has_ring_numbers = any(char.isdigit() for char in input_string[1:-1])  # Exclude first/last chars
+    has_organic_atoms = any(char in 'CNOPSFClBrI' for char in input_string)
+    
+    if has_ring_numbers and has_organic_atoms and len(input_string) <= 100:
+        return 'smiles'
+    
+    # Default to name search for simple words
+    return 'name'
 
 def extract_property_value(value):
     """Extract value from PubChem property value object"""
@@ -90,11 +147,20 @@ def fetch_experimental_properties(cid):
         print(f"Error fetching experimental properties for CID {cid}: {e}")
         return None
 
-@app.route("/api/substance/<name>")
-def substance(name):
+@app.route("/api/substance/<query>")
+def substance(query):
     try:
-        # Get compounds from PubChem
-        compounds = pcp.get_compounds(name, 'name')
+        # Detect input type
+        input_type = detect_input_type(query)
+        
+        # Get compounds from PubChem based on input type
+        if input_type == 'cid':
+            compounds = pcp.get_compounds(query, 'cid')
+        elif input_type == 'smiles':
+            compounds = pcp.get_compounds(query, 'smiles')
+        else:  # name
+            compounds = pcp.get_compounds(query, 'name')
+            
         if not compounds or not compounds[0]:
             return jsonify({"error": "Compound not found"}), 404
         
@@ -139,36 +205,33 @@ def substance(name):
                     if sids:
                         additional_data['sid'] = str(sids[0])  # Take the first SID
 
-            # Fetch experimental properties
+            # Get experimental properties
             experimental_props = fetch_experimental_properties(cid)
             if experimental_props:
                 additional_data['experimental_properties'] = experimental_props
-                        
+                
         except Exception as e:
-            print(f"Error fetching additional data: {e}")
-        
-        # Prepare response data
+            print(f"Error fetching additional data for CID {cid}: {e}")
+
+        # Create response
         response_data = {
-            "name": name,
-            "cid": str(cid) if cid else None,
+            "name": query if input_type != 'name' else (iupac_name or query),
+            "cid": str(cid),
             "smiles": smiles,
             "iupac_name": iupac_name,
             "molecular_formula": molecular_formula,
             "molecular_weight": molecular_weight,
-            "synonyms": synonyms[:20] if synonyms else [],  # Limit to first 20 synonyms
+            "synonyms": synonyms[:20] if synonyms else [],  # Limit synonyms
+            **additional_data
         }
-        
-        # Add additional data
-        response_data.update(additional_data)
-        
-        # Use IUPAC name or first synonym as resolved name if available
-        resolved_name = iupac_name or (synonyms[0] if synonyms else name)
-        response_data["name"] = resolved_name
         
         return jsonify(response_data)
         
     except Exception as e:
-        print(f"Error in substance endpoint: {e}")
+        print(f"Server error while fetching substance data for '{query}': {e}")
+        print(f"Exception type: {type(e).__name__}")
+        import traceback
+        traceback.print_exc()
         return jsonify({"error": "Internal server error"}), 500
 
 @app.route("/api/smiles-to-name/<smiles>")
@@ -187,24 +250,17 @@ def smiles_to_name(smiles):
         name = smiles
     return jsonify({"name": name})
 
-
 # Vercel-compatible entrypoint
-def handler(request):
-    with app.test_request_context(
-        path=request.path,
-        base_url=request.base_url,
-        method=request.method,
-        headers=request.headers,
-        query_string=request.query_string,
-        data=request.get_data()
-    ):
-        response = app.full_dispatch_request()
-        return {
-            "statusCode": response.status_code,
-            "headers": dict(response.headers),
-            "body": response.get_data(as_text=True)
-        }
+def vercel_handler(environ, start_response):
+    path = environ['PATH_INFO']
+    
+    # Route to the appropriate Flask view
+    if path.startswith('/api'):
+        return app(environ, start_response)
+    
+    # Handle other cases
+    start_response('404 Not Found', [])
+    return [b'Not Found']
 
-# if __name__ == '__main__':
-#     app.run(debug=True, port=5000)
-
+if __name__ == '__main__':
+    app.run(debug=True, port=5328)

@@ -1,19 +1,28 @@
 {
   "version": 2,
   "builds": [
-    { 
-        "src": "api/*.py", 
-        "use": "@vercel/python" 
+    {
+      "src": "package.json",
+      "use": "@vercel/next"
+    },
+    {
+      "src": "api/app.py",
+      "use": "@vercel/python",
+      "config": {
+        "maxLambdaSize": "15mb",
+        "runtime": "python3.9"
+      }
     }
   ],
   "routes": [
-    { 
-        "src": "/api/substance/(.*)", 
-        "dest": "api/substance.py" 
+    {
+      "src": "/api/(.*)",
+      "dest": "api/app.py"
     },
-    { 
-        "src": "/api/smiles-to-name/(.*)", 
-        "dest": "api/smiles_to_name.py" 
+    {
+      "src": "/(.*)",
+      "dest": "/$1",
+      "continue": true
     }
   ]
 }

@@ -34,6 +34,11 @@ export default async function Substance({ params }: SinglePageProps) {
     notFound();
   }
 
+  // Handle favicon requests - redirect to avoid API calls
+  if (name === 'favicon.ico') {
+    notFound();
+  }
+
   let substanceData: SubstanceData | null = null;
   let error: string | null = null;
 

@@ -72,13 +72,26 @@ class SubstanceApiService {
         if (response.status === 404) {
           throw new Error(`Substance "${name}" not found. Please check the name and try again.`);
         } else if (response.status >= 500) {
+          console.error(`Server error while fetching substance data:\n\n\n ${await response.text()}\n\n`);
           throw new Error("Server error occurred. Please try again later.");
         } else {
           throw new Error(`Failed to fetch substance data (${response.status}).`);
         }
       }
 
-      const data = await response.json();
+      // Check if response has content before parsing JSON
+      const responseText = await response.text();
+      if (!responseText || responseText.trim() === '') {
+        throw new Error("Empty response received from server.");
+      }
+
+      let data;
+      try {
+        data = JSON.parse(responseText);
+      } catch (parseError) {
+        console.error("Failed to parse response as JSON:", responseText);
+        throw new Error("Invalid JSON response from server.");
+      }
       
       if (!data || typeof data !== 'object') {
         throw new Error("Invalid substance data received.");
