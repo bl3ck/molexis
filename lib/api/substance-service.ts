@@ -84,9 +84,7 @@ class SubstanceApiService {
         ? process.env.NEXTAUTH_URL
         : process.env.NODE_ENV === 'production'
         ? 'https://molexis.xyz'  // Fallback to your production domain
-        : 'http://localhost:3000';
-      
-      console.log('SubstanceApiService server-side baseUrl:', this.baseUrl);
+        : 'http://localhost:3000'; 
     }
   }
 
@@ -193,14 +191,12 @@ class SubstanceApiService {
 
     for (const strategy of searchStrategies) {
       try {
-        console.log(`[SERVER] Trying PubChem ${strategy.type} search for: ${strategy.value}`);
         
         // First, search for the compound to get CID
         const searchUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/${strategy.type}/${encodeURIComponent(strategy.value)}/cids/JSON`;
         const searchResponse = await this.fetchWithTimeout(searchUrl, {}, 15000);
         
         if (!searchResponse.ok) {
-          console.log(`[SERVER] ${strategy.type} search failed with status: ${searchResponse.status}`);
           continue;
         }
 
@@ -208,19 +204,16 @@ class SubstanceApiService {
         const cids = searchData?.IdentifierList?.CID;
         
         if (!cids || cids.length === 0) {
-          console.log(`[SERVER] No CIDs found for ${strategy.type}: ${strategy.value}`);
           continue;
         }
 
         const cid = cids[0].toString();
-        console.log(`[SERVER] Found CID ${cid} for ${name}`);
 
         // Fetch detailed compound data using CID
         const detailUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/MolecularFormula,MolecularWeight,IUPACName,InChI,InChIKey,CanonicalSMILES,IsomericSMILES/JSON`;
         const detailResponse = await this.fetchWithTimeout(detailUrl, {}, 15000);
         
         if (!detailResponse.ok) {
-          console.log(`[SERVER] Detail fetch failed for CID ${cid}: ${detailResponse.status}`);
           continue;
         }
 
@@ -228,7 +221,6 @@ class SubstanceApiService {
         const properties = detailData?.PropertyTable?.Properties?.[0];
         
         if (!properties) {
-          console.log(`[SERVER] No properties found for CID ${cid}`);
           continue;
         }
 
@@ -258,7 +250,6 @@ class SubstanceApiService {
           synonyms: synonyms.slice(0, 20) // Limit to first 20 synonyms
         };
 
-        console.log(`[SERVER] Successfully fetched substance data from PubChem for: ${name}`);
         return substanceData;
 
       } catch (error) {

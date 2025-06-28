@@ -21,8 +21,8 @@ export default function CSVExportButton({ substanceData }: CSVExportButtonProps)
 
   return (
     <Button variant="outline" onClick={handleExport}>
-      <Download className="size-4 mr-2" />
-      Save as CSV
+      <Download className="size-4 md:mr-2" />
+      <span className="hidden md:inline">Save as CSV</span>
     </Button>
   );
 }

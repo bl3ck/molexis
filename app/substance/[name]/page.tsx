@@ -18,11 +18,8 @@ export const runtime = 'nodejs';
 export const revalidate = 0;
 
 async function SubstancePageContent({ name }: { name: string }) {
-  console.log(`[SERVER] Loading substance data for: ${name}`);
-  
   try {
     const substanceData = await getCompleteSubstanceData(name);
-    console.log(`[SERVER] Successfully loaded data for: ${name}`);
 
     return (
       <div className="">
@@ -53,7 +50,6 @@ async function SubstancePageContent({ name }: { name: string }) {
       </div>
     );
   } catch (e) {
-    console.error(`[SERVER] Error loading data for: ${name}`, e);
     const apiError = handleApiError(e);
     const error = getErrorDisplayMessage(apiError, name);
     return <SubstanceError error={error} name={name} />;
@@ -69,7 +65,6 @@ export default async function Substance({ params }: SinglePageProps) {
       notFound();
     }
     name = decodeURIComponent(resolvedParams.name);
-    console.log("[SERVER] Substance page accessed for:", name);
   } catch (error) {
     console.error("[SERVER] Error resolving params:", error);
     notFound();

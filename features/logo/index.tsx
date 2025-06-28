@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 
-import whiteLogo from '@/public/molexis-white-logo.png';
+import whiteLogo from '@/public/molexis-all-white.png';
 
 
 export default function Logo() {

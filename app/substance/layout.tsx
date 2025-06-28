@@ -3,7 +3,6 @@ export default function SingleSubstanceLayout({
 }: Readonly<{
     children: React.ReactNode;
 }>) {
-
     return (
         <div className="page-container">
             {children}
