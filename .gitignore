@@ -41,3 +41,4 @@ api/.mypy_cache/
 api/*.pyc
 api/*.pyo
 api/*.pyd
+__pycache__/
