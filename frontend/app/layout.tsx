@@ -4,6 +4,7 @@ import "./globals.css";
 import AppProviders from "./providers";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
+import Script from "next/script";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -31,11 +32,37 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const amplitudeKey = process.env.NEXT_PUBLIC_AMPLITUDE_API_KEY;
+  
   return (
     <html lang="en" className="dark">
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        {/* Amplitude Analytics - Production Only */}
+        {isProduction && amplitudeKey && (
+          <>
+            <Script
+              src={`https://cdn.amplitude.com/script/${amplitudeKey}.js`}
+              strategy="afterInteractive"
+            />
+            <Script
+              id="amplitude-init"
+              strategy="afterInteractive"
+              dangerouslySetInnerHTML={{
+                __html: `
+                  window.amplitude.add(window.sessionReplay.plugin({sampleRate: 1}));
+                  window.amplitude.init('${amplitudeKey}', {
+                    "fetchRemoteConfig": true,
+                    "autocapture": true
+                  });
+                `
+              }}
+            />
+          </>
+        )}
+        
         <AppProviders>
           <Header />
           {children}

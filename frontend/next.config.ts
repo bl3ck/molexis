@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  env: {
+    FLASK_API_URL: process.env.FLASK_API_URL || 'http://localhost:8080',
+  },
   headers: async () => {
     return [
       {

@@ -43,99 +43,196 @@ Molexis is a modern web platform for molecular informatics that provides instant
 
 ### Prerequisites
 
-- **Node.js** 18+ 
-- **Python** 3.8+
-- **pnpm** (recommended) or npm
+- **Node.js** 18+ and **pnpm**
+- **Python** 3.8+ and **pip**
+- **Git**
 
-### Installation
+### Quick Start
 
-1. **Clone the repository**
+1. **Clone Repository**
    ```bash
-   git clone https://github.com/yourusername/molexis.git
+   git clone <repository-url>
    cd molexis
    ```
 
-2. **Install dependencies**
+2. **Setup Environment Variables**
    ```bash
-   pnpm install
+   # Frontend environment
+   cd frontend && make env
+   
+   # Backend environment  
+   cd ../api && make env
+   cd ..
    ```
 
-3. **Start development server**
+3. **Install Dependencies**
    ```bash
-   pnpm dev
+   # Install all dependencies
+   make install
+   
+   # Or install separately:
+   cd frontend && make install  # Install Node.js dependencies
+   cd ../api && make install    # Install Python dependencies
    ```
 
-4. **Open your browser**
-   Navigate to [http://localhost:3001](http://localhost:3001)
+4. **Start Development**
+   ```bash
+   # Start both services simultaneously
+   make dev
+   
+   # Or start them separately:
+   make frontend  # Frontend on http://localhost:3000
+   make backend   # Backend on http://localhost:8080
+   ```
 
-The application runs both Next.js frontend (port 3001) and Flask API backend (port 5328) concurrently.
+4. **Access the Application**
+   - Frontend: http://localhost:3000
+   - Backend API: http://localhost:8080
+
+### Individual Service Commands
+
+**Frontend (Next.js):**
+```bash
+cd frontend
+make help     # Show all available commands
+make dev      # Start development server
+make build    # Build for production
+make test     # Run tests
+make clean    # Clean build artifacts
+```
+
+**Backend (Flask + RDKit):**
+```bash
+cd api
+make help     # Show all available commands
+make dev      # Start development server
+make test     # Run tests
+make deploy   # Deploy to cloud
+make clean    # Clean build artifacts
+```
 
 ## 🏗️ Architecture
 
+### Project Structure
+```
+molexis/
+├── frontend/          # Next.js Frontend
+│   ├── app/          # Next.js App Router
+│   ├── components/   # Reusable UI components
+│   ├── features/     # Feature-specific components
+│   ├── lib/          # Utilities and services
+│   ├── public/       # Static assets
+│   └── package.json  # Frontend dependencies
+└── api/              # Flask Backend
+    ├── app.py        # Flask API server
+    ├── utils/        # Backend utilities
+    └── pyproject.toml # Backend dependencies
+```
+
 ### Frontend (Next.js + TypeScript)
 ```
-app/                    # Next.js App Router
-├── page.tsx           # Homepage
-├── layout.tsx         # Root layout
-├── providers.tsx      # Context providers
-└── substance/[name]/  # Dynamic substance pages
-
-components/            # Reusable UI components
-├── ui/               # Shadcn/ui components
-├── sections/         # Homepage sections
-├── header.tsx        # Navigation header
-└── footer.tsx        # Site footer
-
-features/             # Feature-specific components
-├── substance-search/ # Search functionality
-├── substance-display/# Compound display
-├── molecular-structure/ # 2D structures
-└── sdf3d-structure/  # 3D visualization
-
-lib/                  # Utilities and services
-├── api/             # API service layer
-├── utils.ts         # General utilities
-└── csv-export.ts    # Data export functions
+frontend/
+├── app/                    # Next.js App Router
+│   ├── page.tsx           # Homepage
+│   ├── layout.tsx         # Root layout
+│   ├── providers.tsx      # Context providers
+│   └── substance/[name]/  # Dynamic substance pages
+├── components/            # Reusable UI components
+│   ├── ui/               # Shadcn/ui components
+│   ├── sections/         # Homepage sections
+│   ├── header.tsx        # Navigation header
+│   └── footer.tsx        # Site footer
+├── features/             # Feature-specific components
+│   ├── substance-search/ # Search functionality
+│   ├── substance-display/# Compound display
+│   ├── molecular-structure/ # 2D structures
+│   └── sdf3d-structure/  # 3D visualization
+└── lib/                  # Utilities and services
+    ├── api/             # API service layer
+    ├── utils.ts         # General utilities
+    └── csv-export.ts    # Data export functions
 ```
 
-### Backend (Flask + Python)
+### Backend (Flask + Python + RDKit)
 ```
 api/
-└── index.py         # Flask API server
+├── app.py              # Main Flask application
+├── utils/              # Backend utilities
+│   └── resolver.py     # Molecule resolution and analysis
+├── pyproject.toml      # Python dependencies
+└── Dockerfile          # Container configuration
 ```
 
 ### Key Technologies
 
-- **Frontend**: Next.js 15, React 19, TypeScript, Tailwind CSS
-- **3D Visualization**: 3DMol.js, RDKit
-- **Chemical Data**: PubChem API, PubChemPy
-- **Backend**: Flask, Python
-- **UI Components**: Radix UI, Lucide Icons
+**Frontend Stack:**
+- **Framework**: Next.js 15 with App Router
+- **Language**: TypeScript with strict mode
 - **Styling**: Tailwind CSS with custom theme
+- **UI Components**: Radix UI primitives
+- **3D Visualization**: 3DMol.js, RDKit WASM
+- **Build Tool**: Turbo for fast builds
+
+**Backend Stack:**
+- **Framework**: Flask with Python 3.8+
+- **Chemistry**: RDKit for molecular analysis
+- **Dependency Management**: Poetry
+- **Deployment**: Docker + GCP Cloud Run
+- **API Design**: RESTful with JSON responses
+
+**Architecture:**
+- **Microservices**: Independent frontend and backend
+- **Communication**: HTTP API calls
+- **Environment**: Separate configuration per service
+- **Build System**: Make-based automation
 
 ## 🛠️ Development
 
-### Available Scripts
+### Quick Start
 
 ```bash
-# Development
-pnpm dev              # Start both frontend and backend
-pnpm next-dev         # Start only Next.js frontend
-pnpm flask-dev        # Start only Flask backend
+# Clone the repository
+git clone <repository-url>
+cd molexis
 
-# Build and Production
+# Start the Flask backend
+cd api
+python -m pip install -e .
+python app.py
+
+# In a new terminal, start the frontend
+cd frontend
+pnpm install
+pnpm dev
+```
+
+### Available Scripts
+
+**Frontend (run from `/frontend`):**
+```bash
+pnpm dev              # Start Next.js development server
 pnpm build            # Build for production
 pnpm start            # Start production server
 pnpm lint             # Run ESLint
 pnpm format           # Format code with Prettier
+```
 
-# Utilities
-pnpm clean            # Clean all dependencies and build files
+**Backend (run from `/api`):**
+```bash
+python app.py         # Start Flask development server
+python -m pytest     # Run backend tests
 ```
 
 ### Environment Setup
 
-The project automatically sets up a Python virtual environment and installs dependencies via the `postinstall` script.
+**Frontend:**
+- Node.js 18+ and pnpm
+- Environment variables in `/frontend/.env.local`
+
+**Backend:**
+- Python 3.8+ with pip/poetry
+- RDKit library (automatically installed)
+- Environment variables in `/api/.env`
 
 ### Code Style
 
@@ -143,11 +240,27 @@ The project automatically sets up a Python virtual environment and installs depe
 - **ESLint** with Next.js configuration
 - **Prettier** for code formatting
 - **Tailwind CSS** for styling
+- **Python** with Black formatting and type hints
 
 ## 📁 Project Structure
 
 ```
 molexis/
+├── api/              # Flask Backend
+│   ├── app.py       # Main Flask application
+│   ├── utils/       # Backend utilities and resolvers
+│   ├── pyproject.toml # Python dependencies
+│   └── Dockerfile   # Container configuration
+├── frontend/        # Next.js Frontend
+│   ├── app/        # Next.js App Router
+│   ├── components/ # React components
+│   ├── features/   # Feature modules
+│   ├── lib/        # Utilities and services
+│   ├── public/     # Static assets
+│   └── package.json # Node.js dependencies
+├── README.md       # Project documentation
+└── .gitignore      # Git ignore patterns
+```
 ├── 📱 Frontend (Next.js)
 │   ├── app/                 # App Router pages
 │   ├── components/          # UI components

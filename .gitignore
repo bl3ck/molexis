@@ -1,52 +1,44 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
-
-# dependencies
-/node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
+# Molexis Root .gitignore
+# OS generated files
 .DS_Store
-*.pem
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
 
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
 
-# env files (can opt-in for committing if needed)
-.env*
+# Logs
+*.log
+logs/
 
-# vercel
-.vercel
+# Environment variables (sensitive)
+.env
+.env.local
+.env.production
+.env.development
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# Temporary files
+*.tmp
+*.temp
 
-# Flask -Python
+# Frontend build artifacts and dependencies
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/dist/
+
+# Backend artifacts and dependencies  
+api/__pycache__/
+api/.venv/
+api/.mypy_cache/
+api/*.pyc
+api/*.pyo
+api/*.pyd
 __pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-*.pdb
-*.egg-info/
-*.eggs/
-*.whl
-.venv/

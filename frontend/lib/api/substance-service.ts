@@ -92,25 +92,23 @@ class SubstanceApiService {
    * Fetch basic substance data from internal API with enhanced error handling
    */
   private async fetchSubstanceData(name: string): Promise<SubstanceData> {
-    // Check if we're running in server-side context (during SSR) to avoid circular calls
+    // Check if we're running in server-side context (during SSR)
     const isServerSide = typeof window === 'undefined';
     
-    if (isServerSide) {
-      // For server-side rendering, call PubChem directly to avoid circular API calls
-      console.log(`[SERVER] Fetching substance data directly from PubChem for: ${name}`);
-      return this.fetchSubstanceDataFromPubChem(name);
-    }
-
-    // For client-side, use the internal API
-    const apiUrl = `${this.baseUrl}/api/substance/${encodeURIComponent(name)}`;
-    console.log(`[CLIENT] Fetching substance data from: ${apiUrl}`);
+    // For both server-side and client-side, use the internal API
+    // The API routes handle PubChem calls properly
+    const apiUrl = isServerSide 
+      ? `http://localhost:3000/api/substance/${encodeURIComponent(name)}`
+      : `${this.baseUrl}/api/substance/${encodeURIComponent(name)}`;
+    
+    console.log(`[${isServerSide ? 'SERVER' : 'CLIENT'}] Fetching substance data from API: ${apiUrl}`);
 
     try {
       const response = await this.fetchWithTimeout(apiUrl, {
         headers: {
           'Content-Type': 'application/json',
         },
-        next: { revalidate: 300 } // Cache for 5 minutes
+        ...(isServerSide ? {} : { next: { revalidate: 300 } }) // Cache for 5 minutes (client-side only)
       }, 30000); // 30 second timeout
 
       console.log(`Response status: ${response.status}`);
@@ -262,50 +260,73 @@ class SubstanceApiService {
   }
 
   /**
-   * Fetch 3D SDF structure data with better error handling
+   * Fetch 3D SDF structure data using RDKit-based Flask API
    */
   private async fetchSdf3dData(substanceData: SubstanceData): Promise<string> {
-    let sdf3dUrl: string;
-    
-    if (substanceData.cid) {
-      sdf3dUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${substanceData.cid}/SDF?record_type=3d`;
-    } else {
-      sdf3dUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(substanceData.name)}/SDF?record_type=3d`;
-    }
-
     try {
-      const response = await this.fetchWithTimeout(sdf3dUrl, {
-        next: { revalidate: 3600 }, // Cache for 1 hour
+      // Check if we're running server-side or client-side
+      const isServerSide = typeof window === 'undefined';
+      
+      // Use SMILES if available, otherwise use name
+      const query = substanceData.smiles || substanceData.name;
+      
+      // For both server-side and client-side, use the Next.js API proxy
+      const apiUrl = isServerSide 
+        ? `http://localhost:3000/api/get-3d-structure`
+        : `${this.baseUrl}/api/get-3d-structure`;
+      
+      console.log(`[${isServerSide ? 'SERVER' : 'CLIENT'}] Fetching 3D structure from API: ${apiUrl}`);
+        
+      const response = await this.fetchWithTimeout(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          smiles: query,
+          format: 'sdf'
+        }),
+        ...(isServerSide ? {} : { next: { revalidate: 3600 } }) // Cache for 1 hour (client-side only)
       }, 20000); // 20 second timeout
 
       if (response.ok) {
-        return await response.text();
+        const data = await response.json();
+        return data.structure || "";
       } else if (response.status === 404) {
         console.debug(`3D structure not available for ${substanceData.name}`);
       } else {
-        console.warn(`Failed to fetch SDF data for ${substanceData.name}: HTTP ${response.status}`);
+        console.warn(`Failed to fetch 3D SDF data for ${substanceData.name}: HTTP ${response.status}`);
       }
       
       return "";
     } catch (error) {
-      console.error(`Error fetching SDF data for ${substanceData.name}:`, error);
+      console.error(`Error fetching 3D SDF data for ${substanceData.name}:`, error);
       return "";
     }
   }
 
   /**
-   * Fetch additional compound properties from PubChem
+   * Fetch additional compound properties (only if essential)
+   * This is now optional and won't break the app if it fails
    */
   private async fetchAdditionalProperties(cid: string): Promise<Partial<SubstanceData>> {
     const additionalData: Partial<SubstanceData> = {};
 
+    // Only fetch additional PubChem data if we have a CID and it's really needed
+    if (!cid) {
+      console.log('No CID provided, skipping additional properties');
+      return additionalData;
+    }
+
     try {
-      // Fetch extended properties with error handling
+      console.log(`Attempting to fetch additional properties for CID ${cid} (non-critical)`);
+      
+      // Fetch extended properties with short timeout and error handling
       const propsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/InChI,InChIKey,CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON`;
       
       const propsResponse = await this.fetchWithTimeout(propsUrl, {
         next: { revalidate: 3600 }, // Cache for 1 hour
-      }, 20000); // 20 second timeout
+      }, 10000); // Shorter timeout - 10 seconds
 
       if (propsResponse.ok) {
         const propsData = await propsResponse.json();
@@ -319,39 +340,20 @@ class SubstanceApiService {
           additionalData.heavy_atom_count = props.HeavyAtomCount;
           additionalData.charge = props.Charge;
           additionalData.complexity = props.Complexity;
+          console.log(`✅ Additional properties fetched for CID ${cid}`);
         }
       } else {
-        console.warn(`Failed to fetch additional properties for CID ${cid}: HTTP ${propsResponse.status}`);
+        console.warn(`⚠️ Additional properties unavailable for CID ${cid}: HTTP ${propsResponse.status} (non-critical)`);
       }
 
-      // Fetch experimental properties from PubChem sections
-      await this.fetchExperimentalProperties(cid, additionalData);
-
-      // Fetch classification data with error handling
-      try {
-        const classificationUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON/?heading=Chemical%20Classification`;
-        
-        const classResponse = await this.fetchWithTimeout(classificationUrl, {
-          next: { revalidate: 86400 }, // Cache for 24 hours
-        }, 20000); // 20 second timeout
-
-        if (classResponse.ok) {
-          const classData = await classResponse.json();
-          const classificationData = this.extractClassificationData(classData);
-          if (classificationData && classificationData.length > 0) {
-            additionalData.classification = classificationData;
-          }
-        } else if (classResponse.status === 404) {
-          console.debug(`Chemical classification not available for CID ${cid}`);
-        } else {
-          console.warn(`Failed to fetch classification for CID ${cid}: HTTP ${classResponse.status}`);
-        }
-      } catch (classError) {
-        console.warn(`Error fetching classification for CID ${cid}:`, classError);
+      // Only fetch experimental properties if basic properties succeeded
+      if (Object.keys(additionalData).length > 0) {
+        await this.fetchExperimentalProperties(cid, additionalData);
       }
 
     } catch (error) {
-      console.error(`Error fetching additional properties for CID ${cid}:`, error);
+      console.warn(`⚠️ Additional properties failed for CID ${cid} (non-critical):`, error instanceof Error ? error.message : 'Unknown error');
+      // Don't throw - this is optional data
     }
 
     return additionalData;
