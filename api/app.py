@@ -34,7 +34,7 @@ def home():
             "version": "0.0.3",
             "status": "operational",
             "description": "Chemical analysis API using RDKit",
-            "endpoints": ["/health", "/analyze-molecule", "/resolve-molecule", "/analyze-compound"],
+            "endpoints": ["/health", "/analyze-molecule", "/resolve-molecule", "/analyze-compound", "/get-3d-structure"],
         }
     )
 
@@ -206,6 +206,107 @@ def analyze_compound():
 
     except Exception as e:
         logger.error(f"Error in analyze_compound: {str(e)}")
+        return jsonify({
+            "error": "Internal server error",
+            "status": "error"
+        }), 500
+
+
+@flask_app.route("/get-3d-structure", methods=["POST"])
+def get_3d_structure():
+    """
+    Generate 3D structure representation for a molecule.
+    
+    Expects JSON payload with:
+    - 'smiles': SMILES string or molecule name to resolve
+    - 'format': Output format ('sdf', 'mol', 'pdb') - optional, defaults to 'sdf'
+    - 'conformers': Number of conformers to generate - optional, defaults to 1
+    
+    Returns 3D structure data in the requested format.
+    """
+    try:
+        # Parse request
+        data = request.get_json()
+        if not data or "smiles" not in data:
+            return jsonify({
+                "error": "Missing required field: smiles",
+                "status": "error"
+            }), 400
+
+        query = data["smiles"].strip()
+        format_type = data.get("format", "sdf").lower()
+        num_conformers = data.get("conformers", 1)
+        
+        if not query:
+            return jsonify({
+                "error": "SMILES/query string cannot be empty",
+                "status": "error"
+            }), 400
+
+        # Resolve to SMILES if it's a name
+        smiles = query
+        if not resolver._is_valid_smiles(query):
+            # Try to resolve name to SMILES
+            resolution_result = resolver.get_full_molecule_info(query)
+            smiles = resolution_result.get("smiles")
+            
+            if not smiles:
+                return jsonify({
+                    "error": f"Could not resolve '{query}' to valid SMILES",
+                    "status": "error",
+                    "resolution_errors": resolution_result.get("errors", [])
+                }), 400
+
+        # Generate 3D structure(s)
+        if num_conformers > 1:
+            # Multiple conformers
+            structures = resolver.get_multiple_conformers(smiles, num_conformers)
+            if not structures:
+                return jsonify({
+                    "error": "Failed to generate 3D conformers",
+                    "status": "error"
+                }), 500
+                
+            result = {
+                "input": {
+                    "query": query,
+                    "smiles": smiles,
+                    "format": format_type,
+                    "conformers_requested": num_conformers
+                },
+                "conformers": structures,
+                "conformers_generated": len(structures),
+                "format": "sdf",  # Multiple conformers always return SDF
+                "service": "molexis-flask-api",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "version": "0.0.3"
+            }
+        else:
+            # Single structure
+            structure = resolver.get_3d_structure(smiles, format_type)
+            if not structure:
+                return jsonify({
+                    "error": "Failed to generate 3D structure",
+                    "status": "error"
+                }), 500
+                
+            result = {
+                "input": {
+                    "query": query,
+                    "smiles": smiles,
+                    "format": format_type
+                },
+                "structure": structure,
+                "format": format_type,
+                "service": "molexis-flask-api",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "version": "0.0.3"
+            }
+
+        return jsonify(result)
+
+    except Exception as e:
+        logger.error(f"Error in get_3d_structure: {str(e)}")
         return jsonify({
             "error": "Internal server error",
             "status": "error"

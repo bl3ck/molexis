@@ -235,12 +235,22 @@ class MoleculeResolver:
             
             # Generate 3D conformer for additional properties
             mol_3d = None
+            conformer_generated = False
+            sdf_string = None
             try:
                 mol_3d = Chem.AddHs(mol)
                 AllChem.EmbedMolecule(mol_3d, randomSeed=42)
                 AllChem.MMFFOptimizeMolecule(mol_3d)
-            except Exception:
-                pass
+                conformer_generated = True
+                
+                # Generate SDF string with 3D coordinates
+                sdf_string = Chem.MolToMolBlock(mol_3d)
+                
+            except Exception as e:
+                logger.debug(f"3D conformer generation failed: {str(e)}")
+                mol_3d = mol
+                conformer_generated = False
+                sdf_string = None
             
             descriptors = {
                 # Basic properties
@@ -249,6 +259,10 @@ class MoleculeResolver:
                 "canonical_smiles": Chem.MolToSmiles(mol),
                 "inchi": Chem.MolToInchi(mol),
                 "inchi_key": Chem.MolToInchiKey(mol),
+                
+                # 3D Structure data
+                "sdf_3d": sdf_string,
+                "conformer_generated": conformer_generated,
                 
                 # Physicochemical properties
                 "logp": round(Crippen.MolLogP(mol), 2),
@@ -275,7 +289,7 @@ class MoleculeResolver:
             }
             
             # Add 3D descriptors if conformer generated
-            if mol_3d and mol_3d.GetNumConformers() > 0:
+            if conformer_generated and mol_3d and mol_3d.GetNumConformers() > 0:
                 try:
                     descriptors.update({
                         "asphericity": round(rdMolDescriptors.CalcAsphericity(mol_3d), 6),
@@ -284,7 +298,8 @@ class MoleculeResolver:
                         "pmi2": round(rdMolDescriptors.CalcPMI2(mol_3d), 6),
                         "pmi3": round(rdMolDescriptors.CalcPMI3(mol_3d), 6),
                     })
-                except Exception:
+                except Exception as e:
+                    logger.debug(f"3D descriptor calculation failed: {str(e)}")
                     pass
             
             return descriptors
@@ -496,3 +511,101 @@ class MoleculeResolver:
         except Exception as e:
             logger.debug(f"PubChem data extraction failed: {str(e)}")
             return {}
+
+    def get_3d_structure(self, smiles: str, format_type: str = "sdf") -> Optional[str]:
+        """
+        Generate 3D structure representation in various formats.
+        
+        Args:
+            smiles: SMILES string
+            format_type: Output format ('sdf', 'mol', 'pdb', 'mol2')
+            
+        Returns:
+            String representation of 3D structure or None if failed
+        """
+        try:
+            mol = Chem.MolFromSmiles(smiles)
+            if mol is None:
+                return None
+            
+            # Clean molecule
+            remover = SaltRemover()
+            mol = remover.StripMol(mol)
+            Chem.SanitizeMol(mol)
+            
+            # Generate 3D conformer
+            mol_3d = Chem.AddHs(mol)
+            result = AllChem.EmbedMolecule(mol_3d, randomSeed=42)
+            if result != 0:
+                logger.warning(f"Failed to embed 3D coordinates for SMILES: {smiles}")
+                return None
+                
+            # Optimize geometry
+            AllChem.MMFFOptimizeMolecule(mol_3d)
+            
+            # Generate output based on format
+            if format_type.lower() in ['sdf', 'mol']:
+                return Chem.MolToMolBlock(mol_3d)
+            elif format_type.lower() == 'pdb':
+                return Chem.MolToPDBBlock(mol_3d)
+            else:
+                logger.warning(f"Unsupported format type: {format_type}")
+                return Chem.MolToMolBlock(mol_3d)  # Default to SDF
+                
+        except Exception as e:
+            logger.error(f"3D structure generation failed: {str(e)}")
+            return None
+
+    def get_multiple_conformers(self, smiles: str, num_conformers: int = 10) -> List[str]:
+        """
+        Generate multiple 3D conformers for a molecule.
+        
+        Args:
+            smiles: SMILES string
+            num_conformers: Number of conformers to generate
+            
+        Returns:
+            List of SDF strings for each conformer
+        """
+        try:
+            mol = Chem.MolFromSmiles(smiles)
+            if mol is None:
+                return []
+            
+            # Clean molecule
+            remover = SaltRemover()
+            mol = remover.StripMol(mol)
+            Chem.SanitizeMol(mol)
+            
+            # Generate multiple conformers
+            mol_3d = Chem.AddHs(mol)
+            conformer_ids = AllChem.EmbedMultipleConfs(
+                mol_3d, 
+                numConfs=num_conformers, 
+                randomSeed=42,
+                pruneRmsThresh=0.5  # Prune similar conformers
+            )
+            
+            if not conformer_ids:
+                logger.warning(f"Failed to generate conformers for SMILES: {smiles}")
+                return []
+            
+            # Optimize each conformer
+            for conf_id in conformer_ids:
+                AllChem.MMFFOptimizeMolecule(mol_3d, confId=conf_id)
+            
+            # Generate SDF for each conformer
+            sdf_blocks = []
+            for conf_id in conformer_ids:
+                try:
+                    sdf_block = Chem.MolToMolBlock(mol_3d, confId=conf_id)
+                    sdf_blocks.append(sdf_block)
+                except Exception as e:
+                    logger.warning(f"Failed to generate SDF for conformer {conf_id}: {str(e)}")
+                    continue
+            
+            return sdf_blocks
+            
+        except Exception as e:
+            logger.error(f"Multiple conformer generation failed: {str(e)}")
+            return []

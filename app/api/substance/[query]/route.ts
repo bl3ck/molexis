@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-// Configure SSL context for PubChemPy requests (Node.js equivalent)
-process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0";
+/**
+ * Enhanced substance API that prioritizes Flask API over PubChem for reliability
+ * This route now tries Flask API first, then falls back to PubChem only if necessary
+ */
 
 /**
  * Detect if input is SMILES, CID, or compound name
@@ -23,7 +25,72 @@ function detectInputType(inputString: string): 'cid' | 'smiles' | 'name' {
 }
 
 /**
- * Fetch compound data from PubChem with retry logic
+ * Try to fetch substance data from the Flask API first
+ */
+async function fetchFromFlaskAPI(query: string) {
+  try {
+    const flaskApiUrl = process.env.FLASK_API_URL || 'http://localhost:8080';
+    const url = `${flaskApiUrl}/resolve-molecule`;
+    
+    console.log(`Trying Flask API for: ${query}`);
+    
+    // Create AbortController for timeout
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Molexis-NextJS/1.0',
+      },
+      body: JSON.stringify({ query }),
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (!response.ok) {
+      throw new Error(`Flask API returned ${response.status}`);
+    }
+
+    const data = await response.json();
+    
+    // Convert Flask API response to our expected format
+    if (data.smiles && data.rdkit) {
+      const result = {
+        name: data.query,
+        cid: data.pubchem?.pubchem_cid?.toString() || null,
+        smiles: data.smiles,
+        iupac_name: data.rdkit.canonical_smiles || data.pubchem?.iupac_name,
+        molecular_formula: data.rdkit.molecular_formula,
+        molecular_weight: data.rdkit.molecular_weight,
+        inchi: data.rdkit.inchi,
+        inchi_key: data.rdkit.inchi_key,
+        isomeric_smiles: data.rdkit.canonical_smiles,
+        // Additional Flask API data
+        flask_api_data: {
+          rdkit: data.rdkit,
+          chembl: data.chembl,
+          targets: data.targets
+        }
+      };
+      
+      console.log(`✅ Flask API success for: ${query}`);
+      return result;
+    }
+    
+    throw new Error('Flask API returned incomplete data');
+    
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.warn(`❌ Flask API failed for ${query}:`, errorMessage);
+    return null;
+  }
+}
+
+/**
+ * Fetch compound data from PubChem with retry logic (fallback only)
  */
 async function fetchCompoundData(query: string, inputType: string, maxRetries: number = 2) {
   const baseUrl = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound';
@@ -143,11 +210,20 @@ export async function GET(
     if (!query) {
       return NextResponse.json({ error: 'Query parameter is required' }, { status: 400 });
     }
-    
-    // Detect input type
+
+    console.log(`🔍 Substance API request for: ${query}`);
+
+    // **STEP 1: Try Flask API first (most reliable, comprehensive data)**
+    const flaskResult = await fetchFromFlaskAPI(query);
+    if (flaskResult) {
+      console.log(`✅ Returning Flask API data for: ${query}`);
+      return NextResponse.json(flaskResult);
+    }
+
+    console.log(`⚠️ Flask API failed, falling back to PubChem for: ${query}`);
+
+    // **STEP 2: Fallback to PubChem only if Flask API fails**
     const inputType = detectInputType(query);
-    
-    // Fetch compound data from PubChem
     const pubchemData = await fetchCompoundData(query, inputType);
     
     if (!pubchemData?.PC_Compounds?.[0]) {
@@ -161,7 +237,7 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid compound data' }, { status: 500 });
     }
     
-    // Extract basic properties
+    // Extract basic properties from PubChem
     const props = compound.props || [];
     
     // Helper function to find property by URN
@@ -171,7 +247,7 @@ export async function GET(
       return prop?.value?.sval || prop?.value?.fval || prop?.value?.ival;
     };
     
-    // Build response data
+    // Build response data (minimal, essential data only)
     const responseData = {
       cid,
       name: findProp('IUPAC Name') || findProp('Title') || query,
@@ -180,35 +256,34 @@ export async function GET(
       molecular_formula: findProp('Molecular Formula'),
       molecular_weight: findProp('Molecular Weight'),
       synonyms: compound.synonyms || [],
+      source: 'pubchem_fallback' // Mark this as fallback data
     };
-    
-    // Fetch additional properties
-    const additionalProps = await fetchAdditionalProperties(cid);
-    if (additionalProps) {
-      Object.assign(responseData, {
-        inchi: additionalProps.InChI,
-        inchi_key: additionalProps.InChIKey,
-        isomeric_smiles: additionalProps.IsomericSMILES,
-        monoisotopic_mass: additionalProps.MonoisotopicMass,
-        exact_mass: additionalProps.ExactMass,
-        heavy_atom_count: additionalProps.HeavyAtomCount,
-        charge: additionalProps.Charge,
-        complexity: additionalProps.Complexity,
-      });
+
+    // **Optional: Try to get additional PubChem properties (non-critical)**
+    try {
+      const additionalProps = await fetchAdditionalProperties(cid);
+      if (additionalProps) {
+        Object.assign(responseData, {
+          inchi: additionalProps.InChI,
+          inchi_key: additionalProps.InChIKey,
+          isomeric_smiles: additionalProps.IsomericSMILES,
+          monoisotopic_mass: additionalProps.MonoisotopicMass,
+          exact_mass: additionalProps.ExactMass,
+          heavy_atom_count: additionalProps.HeavyAtomCount,
+          charge: additionalProps.Charge,
+          complexity: additionalProps.Complexity,
+        });
+      }
+    } catch (error) {
+      console.warn(`Non-critical: Additional properties failed for ${query}:`, error);
+      // Don't fail the whole request for additional properties
     }
-    
-    // Fetch experimental properties
-    const experimentalProps = await fetchExperimentalProperties(cid);
-    if (experimentalProps && Object.keys(experimentalProps).length > 0) {
-      Object.assign(responseData, {
-        experimental_properties: experimentalProps
-      });
-    }
-    
+
+    console.log(`✅ Returning PubChem fallback data for: ${query}`);
     return NextResponse.json(responseData);
     
   } catch (error) {
-    console.error('Error in substance API:', error);
+    console.error('❌ Error in substance API:', error);
     
     if (error instanceof Error) {
       if (error.message === 'Compound not found') {
