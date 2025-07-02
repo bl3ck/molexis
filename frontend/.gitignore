@@ -64,3 +64,4 @@ api/.pytest_cache/
 *.bak
 *.backup
 *.tmp
+.vercel

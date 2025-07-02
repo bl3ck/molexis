@@ -42,3 +42,4 @@ api/*.pyc
 api/*.pyo
 api/*.pyd
 __pycache__/
+.vercel
