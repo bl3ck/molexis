@@ -4,7 +4,6 @@ version = "1.0.0"
 description = "Comprehensive molecular analysis API using RDKit and Flask"
 authors = ["Molexis Team <team@molexis.com>"]
 readme = "README.md"
-packages = [{include = "molexis_api", from = "."}]
 
 [tool.poetry.dependencies]
 python = "^3.11"

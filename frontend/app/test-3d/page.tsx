@@ -2,9 +2,18 @@
 
 import { useState } from 'react';
 
+interface ApiResult {
+  format: string;
+  service: string;
+  version: string;
+  timestamp: string;
+  structure: string;
+  input?: Record<string, unknown>;
+}
+
 export default function Test3DStructure() {
   const [smiles, setSmiles] = useState('CCO');
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<ApiResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 

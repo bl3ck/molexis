@@ -175,7 +175,9 @@ async function fetchAdditionalProperties(cid: string) {
 
 /**
  * Fetch experimental properties from PubChem with error handling
+ * Note: Currently unused but kept for future enhancement
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function fetchExperimentalProperties(cid: string) {
   const sectionsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON`;
   
