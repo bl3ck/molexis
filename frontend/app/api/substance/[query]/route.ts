@@ -30,7 +30,7 @@ function detectInputType(inputString: string): 'cid' | 'smiles' | 'name' {
 async function fetchFromFlaskAPI(query: string) {
   try {
     const flaskApiUrl = process.env.FLASK_API_URL || 'http://localhost:8080';
-    const url = `${flaskApiUrl}/resolve-molecule`;
+    const url = `${flaskApiUrl}/resolve`;
     
     console.log(`Trying Flask API for: ${query}`);
     

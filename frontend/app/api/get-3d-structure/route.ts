@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
 
     // Get Flask API URL from environment or use default
     const flaskApiUrl = process.env.FLASK_API_URL || 'http://localhost:8080';
-    const apiUrl = `${flaskApiUrl}/get-3d-structure`;
+    const apiUrl = `${flaskApiUrl}/3d`;
 
     console.log(`Proxying 3D structure request to Flask API: ${apiUrl}`);
 

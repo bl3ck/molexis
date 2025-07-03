@@ -272,8 +272,8 @@ class SubstanceApiService {
       
       // For both server-side and client-side, use the Next.js API proxy
       const apiUrl = isServerSide 
-        ? `http://localhost:3000/api/get-3d-structure`
-        : `${this.baseUrl}/api/get-3d-structure`;
+        ? `http://localhost:3000/api/3d`
+        : `${this.baseUrl}/api/3d`;
       
       console.log(`[${isServerSide ? 'SERVER' : 'CLIENT'}] Fetching 3D structure from API: ${apiUrl}`);
         

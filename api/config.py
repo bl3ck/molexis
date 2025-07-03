@@ -1,23 +1,31 @@
-# Molexis Flask API Configuration
+# Molexis API Configuration
 
 import os
 
+# Service info
+SERVICE_NAME = "molexis-api"
+VERSION = "1.0.0"
 
+# Environment
+IS_PRODUCTION = os.environ.get("FLASK_ENV") == "production"
+DEBUG = not IS_PRODUCTION
+
+# CORS origins
+CORS_ORIGINS = ["*"] if IS_PRODUCTION else [
+    "https://www.molexis.xyz", 
+    "https://molexis.xyz",
+    "http://localhost:3000", 
+    "http://localhost:3001"
+]
+
+# Server settings
+PORT = int(os.environ.get("PORT", 8080))
+HOST = "0.0.0.0"
+
+# Legacy config class (if needed)
 class Config:
-    """Base configuration"""
-
-    SECRET_KEY = os.environ.get("SECRET_KEY") or "dev-secret-key-change-in-production"
-    DEBUG = False
-    TESTING = False
-
-    # CORS settings
-    CORS_ORIGINS = ["*"]  # In production, specify your frontend domains
-
-    # API rate limiting (if needed)
-    RATELIMIT_STORAGE_URL = os.environ.get("REDIS_URL") or "memory://"
-
-    # Logging
-    LOG_LEVEL = os.environ.get("LOG_LEVEL") or "INFO"
+    SECRET_KEY = os.environ.get("SECRET_KEY") or "dev-secret-key"
+    DEBUG = DEBUG
 
     # Flask settings
     JSON_SORT_KEYS = False

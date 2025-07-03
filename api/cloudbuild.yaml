@@ -42,8 +42,9 @@ steps:
       - '--max-instances=${_MAX_INSTANCES}'
       - '--min-instances=${_MIN_INSTANCES}'
       - '--timeout=300'
-      - '--concurrency=80'
-      - '--set-env-vars=FLASK_ENV=production,SECRET_KEY=${_SECRET_KEY},LOG_LEVEL=${_LOG_LEVEL}'
+      - '--concurrency=40'
+      - '--cpu-throttling'
+      - '--set-env-vars=FLASK_ENV=production,SECRET_KEY=${_SECRET_KEY},LOG_LEVEL=${_LOG_LEVEL},PYTHONUNBUFFERED=1,MALLOC_ARENA_MAX=2'
     timeout: '600s'  # Adding timeout of 10 minutes for deploy step
     
   # Note: The '--allow-unauthenticated' flag in the deploy step above already makes the service public
@@ -53,10 +54,10 @@ steps:
 substitutions:
   _SERVICE_NAME: 'molexis-api'
   _REGION: 'us-central1'
-  _MEMORY: '512Mi'
-  _CPU: '1'
-  _MAX_INSTANCES: '1'
-  _MIN_INSTANCES: '0'
+  _MEMORY: '2Gi'
+  _CPU: '2'
+  _MAX_INSTANCES: '3'
+  _MIN_INSTANCES: '1'
   _SECRET_KEY: 'your-production-secret-key'
   _LOG_LEVEL: 'INFO'
 

@@ -72,6 +72,9 @@ COPY --from=builder --chown=appuser:appuser /app/.venv /app/.venv
 # Copy application code
 COPY --chown=appuser:appuser . .
 
+# Make start script executable
+RUN chmod +x start.sh
+
 # Set environment variables
 ENV PYTHONPATH=/app \
     FLASK_APP=app.py \
@@ -90,5 +93,5 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
     CMD python -c "import requests; requests.get('http://localhost:8080/health', timeout=10)"
 
-# Run the application with gunicorn - explicitly pointing to app:app
-CMD ["gunicorn", "app:app", "--bind", "0.0.0.0:8080", "--workers", "2", "--timeout", "60", "--worker-class", "sync", "--max-requests", "1000", "--max-requests-jitter", "100"]
+# Run the application with the optimized start script
+CMD ["./start.sh"]

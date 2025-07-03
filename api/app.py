@@ -13,6 +13,7 @@ from rdkit.Chem import Descriptors, rdMolDescriptors, Crippen, AllChem
 from rdkit.Chem.SaltRemover import SaltRemover
 
 from utils.resolver import MoleculeResolver
+import config
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -20,324 +21,144 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 
-# Configure CORS based on environment
-is_development = os.environ.get("FLASK_ENV") == "development"
-
-if is_development:
-    # Development: allow localhost and production domain
-    allowed_origins = [
-        "https://www.molexis.xyz",
-        "https://molexis.xyz",
-        "http://localhost:3000",  # For Next.js development
-        "http://localhost:3001",  # Alternative dev port
-        "http://127.0.0.1:3000",  # Alternative localhost
-        "http://127.0.0.1:3001"   # Alternative localhost
-    ]
-else:
-    # Production: only allow production domain
-    allowed_origins = [
-        "https://www.molexis.xyz",
-        "https://molexis.xyz"
-    ]
-
-CORS(app, origins=allowed_origins, supports_credentials=True)
+# Simple CORS configuration
+CORS(app, origins=config.CORS_ORIGINS)
 
 # Initialize the molecule resolver
 resolver = MoleculeResolver()
 
+# Response helpers
+def api_response(data: Dict[str, Any], status: int = 200) -> tuple:
+    """Standard API response format."""
+    response = {
+        **data,
+        "service": config.SERVICE_NAME,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "version": config.VERSION
+    }
+    return jsonify(response), status
 
-@app.route("/", methods=["GET"])
-@app.route("/api", methods=["GET"])
-def home():
-    """Health check endpoint with basic service information."""
-    return jsonify(
-        {
-            "service": "molexis-flask-api",
-            "version": "0.0.3",
-            "status": "operational",
-            "description": "Chemical analysis API using RDKit",
-            "endpoints": ["/health", "/analyze-molecule", "/resolve-molecule", "/analyze-compound", "/get-3d-structure"],
-        }
-    )
+def error_response(message: str, status: int = 400) -> tuple:
+    """Standard error response format."""
+    return api_response({"error": message, "status": "error"}, status)
+
+# Simplified error handlers
+@app.errorhandler(500)
+def handle_internal_error(error):
+    """Handle internal server errors."""
+    logger.error(f"Internal server error: {error}")
+    return jsonify({"error": "Internal server error", "status": "error"}), 500
 
 
-@app.route("/health", methods=["GET"])
-@app.route("/api/health", methods=["GET"])
+@app.route("/")
+@app.route("/health")
 def health():
-    """Detailed health check endpoint."""
-    return jsonify(
-        {
-            "service": "molexis-flask-api",
-            "version": "0.0.3",
-            "status": "healthy",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }
-    )
+    """Health check endpoint."""
+    return api_response({
+        "status": "healthy",
+        "endpoints": ["/health", "/analyze", "/resolve", "/3d"]
+    })
 
 
-@app.route("/analyze-molecule", methods=["POST"])
-@app.route("/api/analyze-molecule", methods=["POST"])
-def analyze_molecule():
-    """
-    Comprehensive molecular analysis endpoint.
-
-    Expects JSON payload with 'smiles' field.
-    Returns detailed molecular properties and analysis.
-    """
+@app.route("/analyze", methods=["POST"])
+def analyze():
+    """Analyze molecule from SMILES or name."""
     try:
-        # Parse request
-        data = request.get_json()
-        if not data or "smiles" not in data:
-            return (
-                jsonify({"error": "Missing required field: smiles", "status": "error"}),
-                400,
-            )
-
-        smiles = data["smiles"].strip()
-        compound_name = data.get("compound_name")
-
-        if not smiles:
-            return (
-                jsonify({"error": "SMILES string cannot be empty", "status": "error"}),
-                400,
-            )
-
-        # Perform molecular analysis
-        analysis_result = perform_comprehensive_analysis(smiles, compound_name)
-
-        if analysis_result is None:
-            return (
-                jsonify(
-                    {
-                        "error": "Failed to analyze molecule - invalid SMILES",
-                        "status": "error",
-                    }
-                ),
-                400,
-            )
-
-        return jsonify(
-            {
-                "input": {"smiles": smiles, "compound_name": compound_name},
-                "analysis": analysis_result,
-                "service": "molexis-flask-api",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            }
-        )
-
-    except Exception as e:
-        logger.error(f"Error in analyze_molecule: {str(e)}")
-        return jsonify({"error": "Internal server error", "status": "error"}), 500
-
-
-@app.route("/resolve-molecule", methods=["POST"])
-@app.route("/api/resolve-molecule", methods=["POST"])
-def resolve_molecule():
-    """
-    Comprehensive molecule resolution endpoint.
-    
-    Resolves molecule names or identifiers to structured data using multiple
-    chemical databases (OPSIN, CIR, ChEMBL, PubChem) and RDKit calculations.
-    
-    Expects JSON payload with 'query' field containing molecule name or identifier.
-    Returns comprehensive molecular data including SMILES, descriptors, and database info.
-    """
-    try:
-        # Parse request
         data = request.get_json()
         if not data or "query" not in data:
-            return jsonify({
-                "error": "Missing required field: query",
-                "status": "error"
-            }), 400
+            return error_response("Missing required field: query")
 
         query = data["query"].strip()
-        
         if not query:
-            return jsonify({
-                "error": "Query string cannot be empty",
-                "status": "error"
-            }), 400
+            return error_response("Query cannot be empty")
 
-        # Resolve molecule using the comprehensive resolver
-        result = resolver.get_full_molecule_info(query)
-        
-        # Add metadata
-        result.update({
-            "service": "molexis-flask-api",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "version": "0.0.3"
-        })
-
-        return jsonify(result)
-
-    except Exception as e:
-        logger.error(f"Error in resolve_molecule: {str(e)}")
-        return jsonify({
-            "error": "Internal server error",
-            "status": "error"
-        }), 500
-
-
-@app.route("/analyze-compound", methods=["POST"])
-@app.route("/api/analyze-compound", methods=["POST"])
-def analyze_compound():
-    """
-    Combined molecule resolution and analysis endpoint.
-    
-    Resolves molecule names/identifiers and performs comprehensive analysis.
-    This combines the functionality of both /resolve-molecule and /analyze-molecule.
-    
-    Expects JSON payload with 'query' field containing molecule name, SMILES, or identifier.
-    Returns both resolution data and detailed molecular analysis.
-    """
-    try:
-        # Parse request
-        data = request.get_json()
-        if not data or "query" not in data:
-            return jsonify({
-                "error": "Missing required field: query",
-                "status": "error"
-            }), 400
-
-        query = data["query"].strip()
-        
-        if not query:
-            return jsonify({
-                "error": "Query string cannot be empty",
-                "status": "error"
-            }), 400
-
-        # First resolve the molecule
-        resolution_result = resolver.get_full_molecule_info(query)
-        
-        # If we got SMILES, also run the detailed analysis
-        analysis_result = None
-        smiles = resolution_result.get("smiles")
-        
-        if smiles:
-            analysis_result = perform_comprehensive_analysis(smiles, query)
-        
-        # Combine results
-        combined_result = {
-            "query": query,
-            "resolution": resolution_result,
-            "analysis": analysis_result,
-            "service": "molexis-flask-api",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "version": "0.0.3"
-        }
-
-        return jsonify(combined_result)
-
-    except Exception as e:
-        logger.error(f"Error in analyze_compound: {str(e)}")
-        return jsonify({
-            "error": "Internal server error",
-            "status": "error"
-        }), 500
-
-
-@app.route("/get-3d-structure", methods=["POST"])
-@app.route("/api/get-3d-structure", methods=["POST"])
-def get_3d_structure():
-    """
-    Generate 3D structure representation for a molecule.
-    
-    Expects JSON payload with:
-    - 'smiles': SMILES string or molecule name to resolve
-    - 'format': Output format ('sdf', 'mol', 'pdb') - optional, defaults to 'sdf'
-    - 'conformers': Number of conformers to generate - optional, defaults to 1
-    
-    Returns 3D structure data in the requested format.
-    """
-    try:
-        # Parse request
-        data = request.get_json()
-        if not data or "smiles" not in data:
-            return jsonify({
-                "error": "Missing required field: smiles",
-                "status": "error"
-            }), 400
-
-        query = data["smiles"].strip()
-        format_type = data.get("format", "sdf").lower()
-        num_conformers = data.get("conformers", 1)
-        
-        if not query:
-            return jsonify({
-                "error": "SMILES/query string cannot be empty",
-                "status": "error"
-            }), 400
-
-        # Resolve to SMILES if it's a name
-        smiles = query
-        if not resolver._is_valid_smiles(query):
-            # Try to resolve name to SMILES
-            resolution_result = resolver.get_full_molecule_info(query)
-            smiles = resolution_result.get("smiles")
+        # Resolve if needed, then analyze
+        if resolver._is_valid_smiles(query):
+            smiles = query
+            name = data.get("name", "")
+        else:
+            resolution = resolver.get_full_molecule_info(query)
+            smiles = resolution.get("smiles")
+            name = query
             
             if not smiles:
-                return jsonify({
-                    "error": f"Could not resolve '{query}' to valid SMILES",
-                    "status": "error",
-                    "resolution_errors": resolution_result.get("errors", [])
-                }), 400
+                return error_response("Could not resolve molecule")
 
-        # Generate 3D structure(s)
-        if num_conformers > 1:
-            # Multiple conformers
-            structures = resolver.get_multiple_conformers(smiles, num_conformers)
-            if not structures:
-                return jsonify({
-                    "error": "Failed to generate 3D conformers",
-                    "status": "error"
-                }), 500
-                
-            result = {
-                "input": {
-                    "query": query,
-                    "smiles": smiles,
-                    "format": format_type,
-                    "conformers_requested": num_conformers
-                },
-                "conformers": structures,
-                "conformers_generated": len(structures),
-                "format": "sdf",  # Multiple conformers always return SDF
-                "service": "molexis-flask-api",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "version": "0.0.3"
-            }
-        else:
-            # Single structure
-            structure = resolver.get_3d_structure(smiles, format_type)
-            if not structure:
-                return jsonify({
-                    "error": "Failed to generate 3D structure",
-                    "status": "error"
-                }), 500
-                
-            result = {
-                "input": {
-                    "query": query,
-                    "smiles": smiles,
-                    "format": format_type
-                },
-                "structure": structure,
-                "format": format_type,
-                "service": "molexis-flask-api",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "version": "0.0.3"
-            }
+        # Perform analysis
+        analysis = perform_comprehensive_analysis(smiles, name)
+        if not analysis:
+            return error_response("Failed to analyze molecule")
 
-        return jsonify(result)
+        return api_response({
+            "input": {"query": query, "smiles": smiles},
+            "analysis": analysis
+        })
 
     except Exception as e:
-        logger.error(f"Error in get_3d_structure: {str(e)}")
-        return jsonify({
-            "error": "Internal server error",
-            "status": "error"
-        }), 500
+        logger.error(f"Analysis error: {e}")
+        return error_response("Internal server error", 500)
+
+
+@app.route("/resolve", methods=["POST"])
+def resolve():
+    """Resolve molecule name to structured data."""
+    try:
+        data = request.get_json()
+        if not data or "query" not in data:
+            return error_response("Missing required field: query")
+
+        query = data["query"].strip()
+        if not query:
+            return error_response("Query cannot be empty")
+
+        result = resolver.get_full_molecule_info(query)
+        return api_response(result)
+
+    except Exception as e:
+        logger.error(f"Resolution error: {e}")
+        return error_response("Internal server error", 500)
+
+
+@app.route("/3d", methods=["POST"])
+def get_3d_structure():
+    """Generate 3D structure for molecule."""
+    try:
+        data = request.get_json()
+        # Accept both 'query' and 'smiles' for frontend compatibility
+        query = data.get("query") or data.get("smiles")
+        
+        if not query:
+            return error_response("Missing required field: query or smiles")
+
+        query = query.strip()
+        if not query:
+            return error_response("Query cannot be empty")
+            
+        format_type = data.get("format", "sdf")
+        num_conformers = data.get("conformers", 1)
+
+        # Resolve to SMILES if needed
+        smiles = query if resolver._is_valid_smiles(query) else resolver.get_full_molecule_info(query).get("smiles")
+        
+        if not smiles:
+            return error_response("Could not resolve molecule")
+
+        # Generate structure
+        if num_conformers > 1:
+            structures = resolver.get_multiple_conformers(smiles, num_conformers)
+            result = {"conformers": structures, "format": "sdf"}
+        else:
+            structure = resolver.get_3d_structure(smiles, format_type)
+            result = {"structure": structure, "format": format_type}
+
+        return api_response({
+            "input": {"query": query, "smiles": smiles},
+            **result
+        })
+
+    except Exception as e:
+        logger.error(f"3D structure error: {e}")
+        return error_response("Internal server error", 500)
 
 
 def perform_comprehensive_analysis(
@@ -428,68 +249,27 @@ def get_physicochemical_properties(mol: Chem.Mol) -> Dict[str, Any]:
 
 
 def assess_drug_likeness(mol: Chem.Mol) -> Dict[str, Any]:
-    """Assess drug-likeness using various rules."""
+    """Assess drug-likeness using Lipinski's Rule of Five."""
     try:
-        props = get_physicochemical_properties(mol)
-
-        # Lipinski's Rule of Five
-        lipinski_violations = 0
-        lipinski_details = {}
-
-        # Molecular weight <= 500 Da
-        mw_violation = props["molecular_weight"] > 500
-        if mw_violation:
-            lipinski_violations += 1
-        lipinski_details["mw_violation"] = mw_violation
-
-        # LogP <= 5
-        logp_violation = props["logp"] > 5
-        if logp_violation:
-            lipinski_violations += 1
-        lipinski_details["logp_violation"] = logp_violation
-
-        # HBD <= 5
-        hbd_violation = props["hbd_count"] > 5
-        if hbd_violation:
-            lipinski_violations += 1
-        lipinski_details["hbd_violation"] = hbd_violation
-
-        # HBA <= 10
-        hba_violation = props["hba_count"] > 10
-        if hba_violation:
-            lipinski_violations += 1
-        lipinski_details["hba_violation"] = hba_violation
-
-        # Veber rules
-        veber_compliant = props["rotatable_bonds"] <= 10 and props["tpsa"] <= 140
-
-        # Overall drug-like score
-        drug_like_score = 1.0 if lipinski_violations <= 1 and veber_compliant else 0.0
-
+        mw = Descriptors.MolWt(mol)
+        logp = Crippen.MolLogP(mol)
+        hbd = rdMolDescriptors.CalcNumHBD(mol)
+        hba = rdMolDescriptors.CalcNumHBA(mol)
+        
+        violations = sum([
+            mw > 500,
+            logp > 5,
+            hbd > 5,
+            hba > 10
+        ])
+        
         return {
-            "lipinski_rule_of_5": {
-                "violations": lipinski_violations,
-                "compliant": lipinski_violations <= 1,
-                "details": lipinski_details,
-            },
-            "veber_rules": {
-                "compliant": veber_compliant,
-                "rotatable_bonds_ok": props["rotatable_bonds"] <= 10,
-                "tpsa_ok": props["tpsa"] <= 140,
-            },
-            "drug_like_score": drug_like_score,
+            "lipinski_violations": violations,
+            "lipinski_compliant": violations <= 1,
+            "drug_like_score": 1.0 if violations <= 1 else 0.0,
         }
-    except Exception as e:
-        logger.error(f"Error in drug likeness assessment: {str(e)}")
-        return {
-            "lipinski_rule_of_5": {"violations": 0, "compliant": True, "details": {}},
-            "veber_rules": {
-                "compliant": True,
-                "rotatable_bonds_ok": True,
-                "tpsa_ok": True,
-            },
-            "drug_like_score": 1.0,
-        }
+    except Exception:
+        return {"lipinski_violations": 0, "lipinski_compliant": True, "drug_like_score": 1.0}
 
 
 def assess_safety(mol: Chem.Mol) -> Dict[str, Any]:
@@ -501,56 +281,30 @@ def assess_safety(mol: Chem.Mol) -> Dict[str, Any]:
 def get_structural_features(mol: Chem.Mol) -> Dict[str, Any]:
     """Get structural features."""
     ring_info = mol.GetRingInfo()
-
-    # Count different types of rings
-    aromatic_rings = len(
-        [
-            ring
-            for ring in ring_info.AtomRings()
-            if all(mol.GetAtomWithIdx(idx).GetIsAromatic() for idx in ring)
-        ]
-    )
-
-    aliphatic_rings = len(ring_info.AtomRings()) - aromatic_rings
-
+    rings = ring_info.AtomRings()
+    aromatic_rings = sum(1 for ring in rings if all(mol.GetAtomWithIdx(i).GetIsAromatic() for i in ring))
+    
     return {
-        "ring_count": len(ring_info.AtomRings()),
+        "ring_count": len(rings),
         "aromatic_rings": aromatic_rings,
-        "aliphatic_rings": aliphatic_rings,
-        "saturated_rings": 0,
-        "scaffold_smiles": "",
-        "num_sp3_carbons": 0,
+        "aliphatic_rings": len(rings) - aromatic_rings,
     }
 
 
 def get_3d_properties(mol: Chem.Mol, conformer_generated: bool) -> Dict[str, Any]:
     """Get 3D molecular properties."""
     if not conformer_generated:
-        return {
-            "conformer_generated": False,
-            "asphericity": None,
-            "spherocity_index": None,
-        }
+        return {"conformer_generated": False}
 
     try:
-        # Calculate 3D descriptors
-        asphericity = rdMolDescriptors.CalcAsphericity(mol)
-        spherocity = rdMolDescriptors.CalcSpherocityIndex(mol)
-
         return {
             "conformer_generated": True,
-            "asphericity": round(asphericity, 6),
-            "spherocity_index": round(spherocity, 6),
+            "asphericity": round(rdMolDescriptors.CalcAsphericity(mol), 4),
+            "spherocity_index": round(rdMolDescriptors.CalcSpherocityIndex(mol), 4),
         }
     except Exception:
-        return {
-            "conformer_generated": True,
-            "asphericity": None,
-            "spherocity_index": None,
-        }
+        return {"conformer_generated": True}
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 8080))
-    debug = os.environ.get("FLASK_ENV") == "development"
-    app.run(host="0.0.0.0", port=port, debug=debug)
+    app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG)
