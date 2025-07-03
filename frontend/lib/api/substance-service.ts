@@ -208,7 +208,7 @@ class SubstanceApiService {
         const cid = cids[0].toString();
 
         // Fetch detailed compound data using CID
-        const detailUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/MolecularFormula,MolecularWeight,IUPACName,InChI,InChIKey,CanonicalSMILES,IsomericSMILES/JSON`;
+        const detailUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/MolecularFormula,MolecularWeight,IUPACName,InChI,InChIKey,SMILES/JSON`;
         const detailResponse = await this.fetchWithTimeout(detailUrl, {}, 15000);
         
         if (!detailResponse.ok) {
@@ -241,8 +241,8 @@ class SubstanceApiService {
           molecular_formula: properties.MolecularFormula,
           molecular_weight: properties.MolecularWeight,
           iupac_name: properties.IUPACName,
-          smiles: properties.CanonicalSMILES,
-          isomeric_smiles: properties.IsomericSMILES,
+          smiles: properties.SMILES,
+          isomeric_smiles: properties.SMILES,
           inchi: properties.InChI,
           inchi_key: properties.InChIKey,
           synonyms: synonyms.slice(0, 20) // Limit to first 20 synonyms
@@ -322,7 +322,7 @@ class SubstanceApiService {
       console.log(`Attempting to fetch additional properties for CID ${cid} (non-critical)`);
       
       // Fetch extended properties with short timeout and error handling
-      const propsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/InChI,InChIKey,CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON`;
+      const propsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/InChI,InChIKey,SMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON`;
       
       const propsResponse = await this.fetchWithTimeout(propsUrl, {
         next: { revalidate: 3600 }, // Cache for 1 hour
@@ -334,7 +334,7 @@ class SubstanceApiService {
           const props = propsData.PropertyTable.Properties[0];
           additionalData.inchi = props.InChI;
           additionalData.inchi_key = props.InChIKey;
-          additionalData.isomeric_smiles = props.IsomericSMILES;
+          additionalData.isomeric_smiles = props.SMILES;
           additionalData.monoisotopic_mass = props.MonoisotopicMass;
           additionalData.exact_mass = props.ExactMass;
           additionalData.heavy_atom_count = props.HeavyAtomCount;

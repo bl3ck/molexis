@@ -21,12 +21,12 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 
-# Comprehensive CORS configuration to fix 403 issues
+# Comprehensive CORS configuration for Cloud Run deployment
 CORS(app, 
-     origins=config.CORS_ORIGINS,
+     origins="*",  # Allow all origins for Cloud Run
      methods=['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-     allow_headers=['Content-Type', 'Authorization', 'Accept', 'Origin', 'X-Requested-With'],
-     supports_credentials=True)
+     allow_headers=['Content-Type', 'Authorization', 'Accept', 'Origin', 'X-Requested-With', 'X-Forwarded-For', 'X-Forwarded-Proto'],
+     supports_credentials=False)  # Disable credentials for public API
 
 # Initialize the molecule resolver
 resolver = MoleculeResolver()
@@ -53,15 +53,28 @@ def handle_internal_error(error):
     logger.error(f"Internal server error: {error}")
     return jsonify({"error": "Internal server error", "status": "error"}), 500
 
-# Global OPTIONS handler for CORS preflight requests
+# Enhanced CORS preflight handler for Cloud Run
 @app.before_request
 def handle_preflight():
+    # Log all requests for debugging
+    logger.info(f"Request: {request.method} {request.path} from {request.headers.get('Origin', 'unknown')}")
+    
     if request.method == "OPTIONS":
-        response = jsonify({"message": "OPTIONS allowed"})
+        logger.info(f"CORS preflight request from {request.headers.get('Origin', 'unknown')}")
+        response = jsonify({"message": "CORS preflight OK"})
         response.headers.add("Access-Control-Allow-Origin", "*")
-        response.headers.add("Access-Control-Allow-Headers", "Content-Type,Authorization,Accept,Origin,X-Requested-With")
+        response.headers.add("Access-Control-Allow-Headers", "Content-Type,Authorization,Accept,Origin,X-Requested-With,X-Forwarded-For,X-Forwarded-Proto")
         response.headers.add("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+        response.headers.add("Access-Control-Max-Age", "86400")  # Cache preflight for 24 hours
         return response
+
+# Ensure CORS headers on all responses
+@app.after_request
+def after_request(response):
+    response.headers.add("Access-Control-Allow-Origin", "*")
+    response.headers.add("Access-Control-Allow-Headers", "Content-Type,Authorization,Accept,Origin,X-Requested-With,X-Forwarded-For,X-Forwarded-Proto")
+    response.headers.add("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+    return response
 
 
 @app.route("/")
@@ -70,7 +83,9 @@ def health():
     """Health check endpoint."""
     return api_response({
         "status": "healthy",
-        "endpoints": ["/health", "/analyze", "/resolve", "/3d"]
+        "endpoints": ["/health", "/analyze", "/resolve", "/3d"],
+        "cors_origins": "*",  # Show that CORS is configured for all origins
+        "deployment": "cloud-run"
     })
 
 

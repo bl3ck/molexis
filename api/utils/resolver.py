@@ -1,5 +1,14 @@
 """
-MoleculeResolver - Comprehensive molecule name/SMILES resolution service
+MoleculeResoimport logging
+import requests
+from typing import Dict, Any, Optional, List
+from urllib.parse import quote
+
+from rdkit import Chem
+from rdkit.Chem import Descriptors, rdMolDescriptors, Crippen, AllChem
+from rdkit.Chem.SaltRemover import SaltRemover
+
+logger = logging.getLogger(__name__)ensive molecule name/SMILES resolution service
 
 This module provides a unified interface for resolving molecule names into
 structured molecular data by combining multiple chemical databases and APIs:
@@ -24,6 +33,10 @@ from rdkit.Chem import Descriptors, rdMolDescriptors, Crippen, AllChem
 from rdkit.Chem.SaltRemover import SaltRemover
 
 logger = logging.getLogger(__name__)
+
+# Configure requests session with reasonable defaults
+import urllib3
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 class MoleculeResolver:
@@ -97,14 +110,22 @@ class MoleculeResolver:
                 if pubchem_data:
                     result["pubchem"] = pubchem_data
         
-        # Set source based on what worked
+        # Set source based on what worked, prioritizing local computation
         if result["smiles"]:
-            if result["chembl"]:
+            if result["rdkit"]:
+                # Always prefer RDKit as primary source since it's local and reliable
+                result["source"] = "rdkit"
+                # Add supplementary data sources
+                if result["chembl"]:
+                    result["source"] += "+chembl"
+                if result["pubchem"]:
+                    result["source"] += "+pubchem"
+            elif result["chembl"]:
                 result["source"] = "chembl"
             elif result["pubchem"]:
                 result["source"] = "pubchem"
             else:
-                result["source"] = "rdkit"
+                result["source"] = "resolved"
         
         return result
 
@@ -450,13 +471,15 @@ class MoleculeResolver:
         return []
 
     def _get_pubchem_data(self, smiles: str) -> Dict[str, Any]:
-        """Get compound data from PubChem (fallback option)."""
+        """Get compound data from PubChem (fallback option with graceful degradation)."""
         try:
             # PubChem REST API - compound lookup by SMILES
+            # Use shorter timeout for PubChem to avoid hanging
             encoded_smiles = quote(smiles, safe='')
             url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/{encoded_smiles}/JSON"
             
-            response = self.session.get(url, timeout=self.timeout)
+            # Use a shorter timeout specifically for PubChem (5 seconds instead of default 10)
+            response = self.session.get(url, timeout=5)
             
             if response.status_code == 200:
                 data = response.json()
@@ -464,11 +487,26 @@ class MoleculeResolver:
                 
                 if compounds:
                     compound = compounds[0]
-                    return self._extract_pubchem_info(compound)
+                    pubchem_info = self._extract_pubchem_info(compound)
+                    if pubchem_info:
+                        logger.info("Successfully retrieved PubChem data")
+                        return pubchem_info
+            
+            elif response.status_code == 503:
+                logger.warning("PubChem service temporarily unavailable (503)")
+            elif response.status_code == 404:
+                logger.debug(f"Compound not found in PubChem for SMILES: {smiles}")
+            else:
+                logger.debug(f"PubChem returned status {response.status_code}")
                     
+        except requests.exceptions.Timeout:
+            logger.warning("PubChem request timed out - continuing without PubChem data")
+        except requests.exceptions.ConnectionError:
+            logger.warning("Cannot connect to PubChem - continuing without PubChem data")
         except Exception as e:
             logger.debug(f"PubChem lookup failed: {str(e)}")
             
+        # Always return empty dict on failure to ensure graceful degradation
         return {}
 
     def _extract_pubchem_info(self, compound: Dict[str, Any]) -> Dict[str, Any]:

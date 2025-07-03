@@ -149,7 +149,7 @@ async function fetchCompoundData(query: string, inputType: string, maxRetries: n
  * Fetch additional properties from PubChem with error handling
  */
 async function fetchAdditionalProperties(cid: string) {
-  const propsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/InChI,InChIKey,CanonicalSMILES,IsomericSMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON`;
+  const propsUrl = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/${cid}/property/InChI,InChIKey,SMILES,MolecularFormula,MolecularWeight,MonoisotopicMass,ExactMass,HeavyAtomCount,Charge,Complexity/JSON`;
   
   try {
     const response = await fetch(propsUrl, {
@@ -268,7 +268,7 @@ export async function GET(
         Object.assign(responseData, {
           inchi: additionalProps.InChI,
           inchi_key: additionalProps.InChIKey,
-          isomeric_smiles: additionalProps.IsomericSMILES,
+          isomeric_smiles: additionalProps.SMILES,
           monoisotopic_mass: additionalProps.MonoisotopicMass,
           exact_mass: additionalProps.ExactMass,
           heavy_atom_count: additionalProps.HeavyAtomCount,
