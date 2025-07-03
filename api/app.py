@@ -47,6 +47,7 @@ resolver = MoleculeResolver()
 
 
 @app.route("/", methods=["GET"])
+@app.route("/api", methods=["GET"])
 def home():
     """Health check endpoint with basic service information."""
     return jsonify(
@@ -61,6 +62,7 @@ def home():
 
 
 @app.route("/health", methods=["GET"])
+@app.route("/api/health", methods=["GET"])
 def health():
     """Detailed health check endpoint."""
     return jsonify(
@@ -74,6 +76,7 @@ def health():
 
 
 @app.route("/analyze-molecule", methods=["POST"])
+@app.route("/api/analyze-molecule", methods=["POST"])
 def analyze_molecule():
     """
     Comprehensive molecular analysis endpoint.
@@ -128,6 +131,7 @@ def analyze_molecule():
 
 
 @app.route("/resolve-molecule", methods=["POST"])
+@app.route("/api/resolve-molecule", methods=["POST"])
 def resolve_molecule():
     """
     Comprehensive molecule resolution endpoint.
@@ -176,6 +180,7 @@ def resolve_molecule():
 
 
 @app.route("/analyze-compound", methods=["POST"])
+@app.route("/api/analyze-compound", methods=["POST"])
 def analyze_compound():
     """
     Combined molecule resolution and analysis endpoint.
@@ -234,6 +239,7 @@ def analyze_compound():
 
 
 @app.route("/get-3d-structure", methods=["POST"])
+@app.route("/api/get-3d-structure", methods=["POST"])
 def get_3d_structure():
     """
     Generate 3D structure representation for a molecule.

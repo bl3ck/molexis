@@ -45,18 +45,9 @@ steps:
       - '--concurrency=80'
       - '--set-env-vars=FLASK_ENV=production,SECRET_KEY=${_SECRET_KEY},LOG_LEVEL=${_LOG_LEVEL}'
     timeout: '600s'  # Adding timeout of 10 minutes for deploy step
-
-  # Ensure public access by explicitly setting IAM policy
-  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
-    entrypoint: gcloud
-    args:
-      - 'run'
-      - 'services'
-      - 'add-iam-policy-binding'
-      - '${_SERVICE_NAME}'
-      - '--region=${_REGION}'
-      - '--member=allUsers'
-      - '--role=roles/run.invoker'
+    
+  # Note: The '--allow-unauthenticated' flag in the deploy step above already makes the service public
+  # The explicit IAM policy binding step has been removed due to permission issues
 
 # Substitution variables for production deployment
 substitutions:
