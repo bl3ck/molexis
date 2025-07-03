@@ -156,7 +156,7 @@ export default function SubstanceSearch() {
             <div className="relative">
                 <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-muted-foreground size-5" />
                 <Input
-                    placeholder="Enter SMILES (CCO) or name (ethanol) and press Enter"
+                    placeholder="Enter SMILES (CCO) or name (ethanol)..."
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     onKeyDown={handleKeyDown}
