@@ -7,15 +7,17 @@ SERVICE_NAME = "molexis-api"
 VERSION = "1.0.0"
 
 # Environment
-IS_PRODUCTION = os.environ.get("FLASK_ENV") == "production"
+IS_PRODUCTION = os.environ.get("FLASK_ENV") == "production" or os.environ.get("PORT") is not None
 DEBUG = not IS_PRODUCTION
 
-# CORS origins
-CORS_ORIGINS = ["*"] if IS_PRODUCTION else [
+# CORS origins - Allow all origins for now to fix 403 issues
+CORS_ORIGINS = [
     "https://www.molexis.xyz", 
     "https://molexis.xyz",
+    "https://molexis-frontend-528469719453.us-central1.run.app",
     "http://localhost:3000", 
-    "http://localhost:3001"
+    "http://localhost:3001",
+    "*"  # Allow all origins
 ]
 
 # Server settings

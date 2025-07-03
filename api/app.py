@@ -21,8 +21,12 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 
-# Simple CORS configuration
-CORS(app, origins=config.CORS_ORIGINS)
+# Comprehensive CORS configuration to fix 403 issues
+CORS(app, 
+     origins=config.CORS_ORIGINS,
+     methods=['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+     allow_headers=['Content-Type', 'Authorization', 'Accept', 'Origin', 'X-Requested-With'],
+     supports_credentials=True)
 
 # Initialize the molecule resolver
 resolver = MoleculeResolver()
@@ -49,6 +53,16 @@ def handle_internal_error(error):
     logger.error(f"Internal server error: {error}")
     return jsonify({"error": "Internal server error", "status": "error"}), 500
 
+# Global OPTIONS handler for CORS preflight requests
+@app.before_request
+def handle_preflight():
+    if request.method == "OPTIONS":
+        response = jsonify({"message": "OPTIONS allowed"})
+        response.headers.add("Access-Control-Allow-Origin", "*")
+        response.headers.add("Access-Control-Allow-Headers", "Content-Type,Authorization,Accept,Origin,X-Requested-With")
+        response.headers.add("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+        return response
+
 
 @app.route("/")
 @app.route("/health")
@@ -60,9 +74,12 @@ def health():
     })
 
 
-@app.route("/analyze", methods=["POST"])
+@app.route("/analyze", methods=["POST", "OPTIONS"])
 def analyze():
     """Analyze molecule from SMILES or name."""
+    if request.method == "OPTIONS":
+        return api_response({"message": "OPTIONS allowed"})
+        
     try:
         data = request.get_json()
         if not data or "query" not in data:
@@ -99,9 +116,12 @@ def analyze():
         return error_response("Internal server error", 500)
 
 
-@app.route("/resolve", methods=["POST"])
+@app.route("/resolve", methods=["POST", "OPTIONS"])
 def resolve():
     """Resolve molecule name to structured data."""
+    if request.method == "OPTIONS":
+        return api_response({"message": "OPTIONS allowed"})
+        
     try:
         data = request.get_json()
         if not data or "query" not in data:
@@ -119,9 +139,12 @@ def resolve():
         return error_response("Internal server error", 500)
 
 
-@app.route("/3d", methods=["POST"])
+@app.route("/3d", methods=["POST", "OPTIONS"])
 def get_3d_structure():
     """Generate 3D structure for molecule."""
+    if request.method == "OPTIONS":
+        return api_response({"message": "OPTIONS allowed"})
+        
     try:
         data = request.get_json()
         # Accept both 'query' and 'smiles' for frontend compatibility
@@ -159,6 +182,14 @@ def get_3d_structure():
     except Exception as e:
         logger.error(f"3D structure error: {e}")
         return error_response("Internal server error", 500)
+
+
+# Alias endpoints for frontend compatibility
+@app.route("/3d_structure", methods=["POST", "OPTIONS"])
+@app.route("/get-3d-structure", methods=["POST", "OPTIONS"])
+def get_3d_structure_alias():
+    """Alias for 3D structure endpoint."""
+    return get_3d_structure()
 
 
 def perform_comprehensive_analysis(
