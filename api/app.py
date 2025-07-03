@@ -19,7 +19,28 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+
+# Configure CORS based on environment
+is_development = os.environ.get("FLASK_ENV") == "development"
+
+if is_development:
+    # Development: allow localhost and production domain
+    allowed_origins = [
+        "https://www.molexis.xyz",
+        "https://molexis.xyz",
+        "http://localhost:3000",  # For Next.js development
+        "http://localhost:3001",  # Alternative dev port
+        "http://127.0.0.1:3000",  # Alternative localhost
+        "http://127.0.0.1:3001"   # Alternative localhost
+    ]
+else:
+    # Production: only allow production domain
+    allowed_origins = [
+        "https://www.molexis.xyz",
+        "https://molexis.xyz"
+    ]
+
+CORS(app, origins=allowed_origins, supports_credentials=True)
 
 # Initialize the molecule resolver
 resolver = MoleculeResolver()

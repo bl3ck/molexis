@@ -5,6 +5,7 @@ import AppProviders from "./providers";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
 import Script from "next/script";
+import AmplitudeProvider from "@/components/AmplitudeProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -47,27 +48,22 @@ export default function RootLayout({
               src={`https://cdn.amplitude.com/script/${amplitudeKey}.js`}
               strategy="afterInteractive"
             />
-            <Script
-              id="amplitude-init"
-              strategy="afterInteractive"
-              dangerouslySetInnerHTML={{
-                __html: `
-                  window.amplitude.add(window.sessionReplay.plugin({sampleRate: 1}));
-                  window.amplitude.init('${amplitudeKey}', {
-                    "fetchRemoteConfig": true,
-                    "autocapture": true
-                  });
-                `
-              }}
-            />
+            <AmplitudeProvider amplitudeKey={amplitudeKey}>
+              <AppProviders>
+                <Header />
+                {children}
+                <Footer/>
+              </AppProviders>
+            </AmplitudeProvider>
           </>
         )}
-        
-        <AppProviders>
-          <Header />
-          {children}
-          <Footer/>
-        </AppProviders>
+        {(!isProduction || !amplitudeKey) && (
+          <AppProviders>
+            <Header />
+            {children}
+            <Footer/>
+          </AppProviders>
+        )}
       </body>
     </html>
   );

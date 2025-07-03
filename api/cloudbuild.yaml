@@ -8,13 +8,30 @@ steps:
       - 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA'
       - '.'
     timeout: '1200s'  # Adding timeout of 20 minutes for build step
-  
-  # Push the container image
+
+  # Tag the image as latest
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['tag', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest']
+
+  # Push the container image (commit SHA)
   - name: 'gcr.io/cloud-builders/docker'
     dir: 'api'  # Use the same directory context
     args: ['push', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA']
     timeout: '600s'  # Adding timeout of 10 minutes for push step
-  
+
+  # Push the latest tag
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['push', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest']
+
+  # Add description to the image (using labels)
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        gcloud container images add-labels gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA --labels="description='Molexis API image built on $BUILD_ID'"
+        gcloud container images add-labels gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest --labels="description='Molexis API latest image built on $BUILD_ID'"
+
   # Deploy to Cloud Run
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
@@ -35,6 +52,18 @@ steps:
       - '--concurrency=80'
       - '--set-env-vars=FLASK_ENV=production,SECRET_KEY=${_SECRET_KEY},LOG_LEVEL=${_LOG_LEVEL}'
     timeout: '600s'  # Adding timeout of 10 minutes for deploy step
+
+  # Ensure public access by explicitly setting IAM policy
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'services'
+      - 'add-iam-policy-binding'
+      - '${_SERVICE_NAME}'
+      - '--region=${_REGION}'
+      - '--member=allUsers'
+      - '--role=roles/run.invoker'
 
 # Substitution variables for production deployment
 substitutions:
