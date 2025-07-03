@@ -18,14 +18,14 @@ from utils.resolver import MoleculeResolver
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-flask_app = Flask(__name__)
-CORS(flask_app)
+app = Flask(__name__)
+CORS(app)
 
 # Initialize the molecule resolver
 resolver = MoleculeResolver()
 
 
-@flask_app.route("/", methods=["GET"])
+@app.route("/", methods=["GET"])
 def home():
     """Health check endpoint with basic service information."""
     return jsonify(
@@ -39,7 +39,7 @@ def home():
     )
 
 
-@flask_app.route("/health", methods=["GET"])
+@app.route("/health", methods=["GET"])
 def health():
     """Detailed health check endpoint."""
     return jsonify(
@@ -52,7 +52,7 @@ def health():
     )
 
 
-@flask_app.route("/analyze-molecule", methods=["POST"])
+@app.route("/analyze-molecule", methods=["POST"])
 def analyze_molecule():
     """
     Comprehensive molecular analysis endpoint.
@@ -106,7 +106,7 @@ def analyze_molecule():
         return jsonify({"error": "Internal server error", "status": "error"}), 500
 
 
-@flask_app.route("/resolve-molecule", methods=["POST"])
+@app.route("/resolve-molecule", methods=["POST"])
 def resolve_molecule():
     """
     Comprehensive molecule resolution endpoint.
@@ -154,7 +154,7 @@ def resolve_molecule():
         }), 500
 
 
-@flask_app.route("/analyze-compound", methods=["POST"])
+@app.route("/analyze-compound", methods=["POST"])
 def analyze_compound():
     """
     Combined molecule resolution and analysis endpoint.
@@ -212,7 +212,7 @@ def analyze_compound():
         }), 500
 
 
-@flask_app.route("/get-3d-structure", methods=["POST"])
+@app.route("/get-3d-structure", methods=["POST"])
 def get_3d_structure():
     """
     Generate 3D structure representation for a molecule.
@@ -526,4 +526,4 @@ def get_3d_properties(mol: Chem.Mol, conformer_generated: bool) -> Dict[str, Any
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
     debug = os.environ.get("FLASK_ENV") == "development"
-    flask_app.run(host="0.0.0.0", port=port, debug=debug)
+    app.run(host="0.0.0.0", port=port, debug=debug)
