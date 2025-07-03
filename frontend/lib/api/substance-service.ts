@@ -157,6 +157,11 @@ class SubstanceApiService {
       
     } catch (fetchError) {
       console.error("Error in fetchSubstanceData:", fetchError);
+      console.error("Full error details:", {
+        message: fetchError instanceof Error ? fetchError.message : String(fetchError),
+        stack: fetchError instanceof Error ? fetchError.stack : null,
+        name: fetchError instanceof Error ? fetchError.name : null
+      });
       
       // Enhanced error detection and handling
       if (fetchError instanceof Error) {
@@ -164,7 +169,7 @@ class SubstanceApiService {
           throw new Error(`Request timed out. The server may be experiencing high load. Please try again.`);
         }
         if (fetchError.message.includes('fetch') || fetchError.message.includes('network')) {
-          throw new Error(`Network error occurred. Please check your connection and try again.`);
+          throw new Error(`Network error occurred. API Error: ${fetchError.message}`);
         }
         if (fetchError.message.includes('ENOTFOUND') || fetchError.message.includes('ECONNREFUSED')) {
           throw new Error(`Cannot connect to API server. Please try again later.`);
