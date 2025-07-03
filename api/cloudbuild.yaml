@@ -23,14 +23,14 @@ steps:
   - name: 'gcr.io/cloud-builders/docker'
     args: ['push', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest']
 
-  # Add description to the image (using labels)
+  # Add description to the image (using container image update)
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: bash
     args:
       - -c
       - |
-        gcloud container images add-labels gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA --labels="description='Molexis API image built on $BUILD_ID'"
-        gcloud container images add-labels gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest --labels="description='Molexis API latest image built on $BUILD_ID'"
+        gcloud container images update gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA --update-labels="description=Molexis-API-image-built-on-$BUILD_ID"
+        gcloud container images update gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest --update-labels="description=Molexis-API-latest-image-built-on-$BUILD_ID"
 
   # Deploy to Cloud Run
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
