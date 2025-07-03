@@ -4,7 +4,7 @@
 # ================================
 # Stage 1: Builder Stage
 # ================================
-FROM python:3.11-slim@sha256:1b7c2bcc45c5b78aed1bcc067b5f13d09e2e95d01bf2eda47c7b59cf38b6b31f AS builder
+FROM python:3.11-slim AS builder
 
 # Set environment variables for Poetry
 ENV POETRY_NO_INTERACTION=1 \
@@ -46,7 +46,7 @@ RUN poetry config virtualenvs.create true && \
 # ================================
 # Stage 2: Runtime Stage
 # ================================
-FROM python:3.11-slim@sha256:1b7c2bcc45c5b78aed1bcc067b5f13d09e2e95d01bf2eda47c7b59cf38b6b31f AS runtime
+FROM python:3.11-slim AS runtime
 
 # Install only runtime system dependencies
 RUN apt-get update && apt-get install -y \
