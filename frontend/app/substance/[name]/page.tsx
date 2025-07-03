@@ -9,12 +9,13 @@ import { notFound } from "next/navigation";
 import SubstanceError from "@/features/substance-display/components/substance-error";
 import { handleApiError, getErrorDisplayMessage, ApiError } from "@/lib/api";
 import substanceApiService from "@/lib/api/substance-service";
+import type { SubstanceData } from "@/lib/api/substance-service";
 import { ClientErrorBoundary } from "@/components/error-boundary";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
 function SubstancePageContent({ name }: { name: string }) {
-  const [substanceData, setSubstanceData] = useState<any>(null);
+  const [substanceData, setSubstanceData] = useState<SubstanceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
