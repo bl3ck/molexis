@@ -30,6 +30,9 @@
       ]
     }
   ],
+  "env": {
+    "FLASK_API_URL": "https://molexis-api-528469719453.us-central1.run.app"
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",
