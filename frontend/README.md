@@ -78,3 +78,4 @@ frontend/
 ├── public/           # Static assets
 └── types/            # TypeScript declarations
 ```
+# Force redeploy Wed Jul  2 20:28:36 PDT 2025
