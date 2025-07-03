@@ -1,36 +1,29 @@
 steps:
-  # Build the container image
+  # Build the container image with specific project name and description
   - name: 'gcr.io/cloud-builders/docker'
     dir: 'api'
     args: 
       - 'build'
       - '-t'
-      - 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA'
+      - 'gcr.io/molexis/${_SERVICE_NAME}:$COMMIT_SHA'
+      - '--label'
+      - 'description=Molexis API image built on $BUILD_ID'
       - '.'
     timeout: '1200s'  # Adding timeout of 20 minutes for build step
 
   # Tag the image as latest
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['tag', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest']
+    args: ['tag', 'gcr.io/molexis/${_SERVICE_NAME}:$COMMIT_SHA', 'gcr.io/molexis/${_SERVICE_NAME}:latest']
 
   # Push the container image (commit SHA)
   - name: 'gcr.io/cloud-builders/docker'
     dir: 'api'  # Use the same directory context
-    args: ['push', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA']
+    args: ['push', 'gcr.io/molexis/${_SERVICE_NAME}:$COMMIT_SHA']
     timeout: '600s'  # Adding timeout of 10 minutes for push step
 
   # Push the latest tag
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['push', 'gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest']
-
-  # Add description to the image (using container image update)
-  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
-    entrypoint: bash
-    args:
-      - -c
-      - |
-        gcloud container images update gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA --update-labels="description=Molexis-API-image-built-on-$BUILD_ID"
-        gcloud container images update gcr.io/$PROJECT_ID/${_SERVICE_NAME}:latest --update-labels="description=Molexis-API-latest-image-built-on-$BUILD_ID"
+    args: ['push', 'gcr.io/molexis/${_SERVICE_NAME}:latest']
 
   # Deploy to Cloud Run
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
@@ -39,7 +32,7 @@ steps:
       - 'run'
       - 'deploy'
       - '${_SERVICE_NAME}'
-      - '--image=gcr.io/$PROJECT_ID/${_SERVICE_NAME}:$COMMIT_SHA'
+      - '--image=gcr.io/molexis/${_SERVICE_NAME}:$COMMIT_SHA'
       - '--region=${_REGION}'
       - '--platform=managed'
       - '--allow-unauthenticated'
