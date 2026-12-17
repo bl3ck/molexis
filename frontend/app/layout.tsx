@@ -5,6 +5,7 @@ import AppProviders from "./providers";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
 import Script from "next/script";
+import { Analytics } from "@vercel/analytics/next";
 import AmplitudeProvider from "@/components/AmplitudeProvider";
 
 const geistSans = Geist({
@@ -64,6 +65,7 @@ export default function RootLayout({
             <Footer/>
           </AppProviders>
         )}
+        <Analytics />
       </body>
     </html>
   );
