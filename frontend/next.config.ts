@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  turbopack: {},
   env: {
     FLASK_API_URL: process.env.FLASK_API_URL || 'http://localhost:8080',
   },
