@@ -38,6 +38,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate Next.js types
+        run: pnpm exec next typegen
+
       - name: TypeScript check
         run: pnpm type-check
 
